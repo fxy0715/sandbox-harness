@@ -1,2 +1,2 @@
-# PlayHarness
+# sandbox-harness
 PlayHarness
