@@ -1,0 +1,94 @@
+# 技术设计：core
+
+> - 状态：设计草案（M1 实现）
+> - 代码位置：`src/core/`
+> - 上级文档：[架构设计](../architecture.md) · [需求文档](../requirements.md)
+
+## 1. 职责范围
+
+- 领域模型与事件模型：接口定义见架构文档 §3，本模块负责落地实现与校验。
+- Agent Loop：驱动模型调用与工具执行，处理取消、预算与终止条件。
+- 权限策略：工具副作用等级与审批判定；路径校验与进程执行见 [sandbox.md](./sandbox.md)。
+- Application Layer（SessionService、RunService）归入本模块；CLI 与 Web 共用同一套会话服务和 Agent Loop。
+
+## 2. Agent Loop
+
+```ts
+async function run(sessionId: string, input: UserInput, signal: AbortSignal) {
+  const run = await runs.start(sessionId, input)
+  let turn = 0
+  try {
+    while (turn++ < MAX_TURNS) {
+      const context = await promptBuilder.build(sessionId, run.id)
+
+      const modelTurn = await llm.streamChat({
+        model: session.defaultModel,
+        messages: context.messages,
+        tools: registry.schemasForPolicy(context.policy),
+        signal,
+      }, event => {
+        // 增量写事件并推送给 UI：text_delta / reasoning_delta / tool_call_delta / usage
+        events.append(toHarnessEvent(event))
+      })
+
+      if (!modelTurn.toolCalls.length) {
+        await runs.complete(run.id, modelTurn)
+        return
+      }
+
+      for (const call of modelTurn.toolCalls) {
+        const decision = await policy.decide(call, context)
+        if (decision.type === 'deny') {
+          await events.append(toolResult(call.id, `权限拒绝：${decision.reason}`, true))
+          continue
+        }
+        if (decision.type === 'ask') {
+          const approved = await approvals.wait(run.id, call.id, signal)
+          if (!approved) {
+            await events.append(toolResult(call.id, '用户拒绝了该工具调用', true))
+            continue
+          }
+        }
+        const result = await executor.run(call, { signal, cwd: session.workspaceRoot })
+        await events.append(toolResult(call.id, result.content, result.isError, result.meta))
+      }
+      // 进入下一轮：把工具结果写回上下文
+    }
+    throw new HarnessError('MAX_TURNS_EXCEEDED')
+  } catch (e) {
+    if (isAbort(e)) await runs.cancel(run.id)
+    else await runs.fail(run.id, classify(e))
+  } finally {
+    await executor.cleanup(run.id)
+  }
+}
+```
+
+### 关键策略
+
+| 问题 | MVP 处理 |
+|---|---|
+| 用户取消 | 通过 `AbortSignal` 传给模型流、工具执行器；停止后写入 `run.cancelled` |
+| 工具失败 | 工具错误作为 `isError` 结果回填给模型，由模型决定下一步，不直接杀死整个 Run |
+| 模型错误 | 按可重试/不可重试分类：网络抖动、429、5xx 可有限重试；401/403/参数错误直接失败 |
+| 重复工具调用 | 记录同一 Run 内相同工具名+参数的连续调用频率，超阈值时在提示/策略层限制 |
+| 并行执行 | 只有声明 `readOnly` 且无副作用的工具才允许并行；MVP 可先全部串行，降低复杂度 |
+| 最大轮数 | 默认 20 轮，可配置；超过后以 `MAX_TURNS_EXCEEDED` 结束 |
+| 超时 | 模型调用整轮超时 + 单工具超时；超时后可取消底层请求与子进程 |
+
+## 3. 权限等级
+
+> 权限策略判定在本模块实现；路径边界与执行层落地见 [sandbox.md](./sandbox.md)。
+
+| 等级 | 文件读取 | 文件写入 | Shell | 网络 |
+|---|---|---|---|---|
+| `readOnly` | 工作区内允许 | 拒绝 | 只读诊断命令或拒绝 | 视工具配置 |
+| `workspaceWrite` | 工作区内允许 | 工作区内允许，危险操作需审批 | 需审批 | 需审批 |
+| `fullAccess` | 依策略 | 依策略 | 依策略 | 依策略 |
+
+## 4. 审批策略
+
+- `ask`：展示工具名、参数摘要、影响范围，用户确认后才执行；超时视为拒绝。
+- `allow_once`：仅本次调用放行，不改变会话默认策略。
+- `deny`：直接拒绝，并将原因写回工具结果供模型调整。
+- MVP 先支持工作区级权限设置 + 每次弹窗审批；细粒度规则（如命令前缀、域名白名单）后续扩展。

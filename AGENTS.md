@@ -1,0 +1,49 @@
+# AGENTS.md
+
+sandbox-harness 是本地优先的 AI Agent Harness。
+当前处于 M1 起步阶段：已完成 M0 文档与脚手架，文档为 Draft v0.1（待评审），尚无可用 CLI。
+
+## 文档地图
+
+修改前按触发条件读对应文档；新增文档时同步登记到这里。
+
+- 需求范围、验收标准、里程碑：`docs/requirements.md`
+- 系统分层、模块边界、领域与事件模型：`docs/architecture.md`
+- 修改某个模块前，读与 `src/` 同名的技术设计：`docs/tech/<module>.md`（`cli`、`core`、`llm`、`tools`、`sandbox`、`session`、`prompt`）
+- 技术取舍的原因：`docs/adr/`；出现难以回退或存在真实备选方案的决策时新增 ADR
+- 使用方式与当前状态：`README.md`
+
+## 目录地图
+
+- `src/cli/` — 命令行入口、参数解析、事件渲染与审批交互
+- `src/core/` — 领域模型、事件模型、Agent Loop、权限策略、Application Layer（SessionService / RunService）
+- `src/llm/` — LLM 适配器接口与实现
+- `src/tools/` — 工具注册表与内置工具
+- `src/sandbox/` — 工作区路径边界与子进程执行
+- `src/session/` — 事件存储、恢复与 SQLite 投影
+- `src/prompt/` — 上下文组装、裁剪与压缩
+- `tests/` — 测试，按 `src/` 结构镜像
+- `docs/` — 需求、架构、模块技术设计与 ADR
+
+MVP 阶段保持单包 `src/`；模块边界稳定后再拆 pnpm workspace，拆分目标见 `docs/architecture.md` 的“代码目录（演进目标）”。
+
+## 常用命令
+
+`package.json` 的 scripts 是命令的唯一来源。提交前运行 `pnpm check`（typecheck + 单测 + 文档校验）；单独校验文档用 `pnpm docs:check`；构建用 `pnpm build`。
+
+## 开发约定
+
+- 代码、标识符、代码注释用英文；文档与对用户的回复用简体中文。
+- 遵循架构不变量：显式状态机、只追加事件、最小权限、输出有界、错误可见。需要偏离时先改架构文档或写 ADR。
+- API Key 等凭据只从环境变量或凭据存储读取，不写入代码、日志、会话事件与前端可见字段。
+- 测试使用 fake LLM adapter / mock SSE server，确定性优先，不消耗真实 token。
+
+## 文档与代码同步
+
+- 接口、行为、命令、目录变化时，同一次改动内更新对应文档。
+- 需求范围或验收标准变化 → `docs/requirements.md`；`[x]` 只在实现与测试落地后勾选。
+- 分层、模块边界、跨模块约定变化 → `docs/architecture.md`。
+- 模块内部设计变化 → `docs/tech/<module>.md`，并更新状态头（设计草案 / 实现中 / 已实现）与代码位置。
+- 决策存在真实取舍 → `docs/adr/NNNN-短标题.md`（背景、决策、后果）。
+- 使用方式、当前阶段变化 → `README.md`。
+- 接口契约用 TS 类型、Zod schema 与测试表达，文档只引用，不复制大段代码。
