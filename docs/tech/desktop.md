@@ -95,6 +95,7 @@ src/desktop/
 - 打包配置见 `electron-builder.yml`：`appId: com.sandboxharness.desktop`、`productName: Sandbox Harness`、输出目录 `release/`（已忽略），Windows NSIS（可选安装路径、桌面快捷方式）、macOS dmg、Linux AppImage；`publish` 指向 GitHub `fxy0715/sandbox-harness`。当前使用 Electron 默认图标且未配置代码签名。
 - 自动更新骨架：`src/desktop/main/updater.ts` 的 `setupAutoUpdater()` 只在 `app.isPackaged` 时启用；启动后调用 `autoUpdater.checkForUpdatesAndNotify()`，`autoDownload = true`、`autoInstallOnAppQuit = true`；日志只记录 `name/code/statusCode`，不输出响应体。开发模式与 `pnpm start:desktop`（未打包）不会触发更新检查。
 - 发布新版本的流程：提升 `package.json` 的 `version` → 执行 `pnpm dist:desktop` → 在 GitHub Releases 创建对应 tag 并上传安装包、`.blockmap` 与 `latest.yml`。自动更新的真实验证、代码签名与安装包图标留待正式发布阶段。
+- 已提供 `.github/workflows/release.yml`：推送匹配 `package.json` 版本的 `v*` tag 时，在 Windows runner 上执行 `pnpm install --frozen-lockfile`、`pnpm check`、`pnpm dist:desktop`，并把安装包、`.blockmap` 与 `latest.yml` 发布为该 tag 的 GitHub Release（`permissions: contents: write`，使用 `GITHUB_TOKEN`）。tag 与版本不一致会直接失败；工作流只在推送 tag 时触发，普通分支 push 不会发布。
 - `pnpm build`：先 `tsc -p tsconfig.build.json` 输出核心 `dist/`，再执行 `electron-vite build` 输出桌面端 `out/`；`tsconfig.build.json` 排除 `src/desktop`，桌面端由 electron-vite 构建。
 - `pnpm typecheck` 覆盖核心、桌面端与 `electron.vite.config.ts`。
 - 若终端设置了 `ELECTRON_RUN_AS_NODE`，请先取消该环境变量，否则 Electron 会以 Node 模式启动而不是打开窗口。

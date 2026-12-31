@@ -52,6 +52,15 @@ pnpm dist:desktop   # 生成 Windows NSIS 安装包与 latest.yml（release/）
 
 命令以 `package.json` 的 scripts 为准。
 
+发布桌面端：把 `package.json` 的 `version` 提升到新版本，提交后创建并推送对应的 `v*` tag，例如：
+
+```powershell
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+`.github/workflows/release.yml` 会检查 tag 与版本一致、运行 `pnpm check`、构建 Windows 安装包，并自动创建 GitHub Release 上传安装包、blockmap 与 `latest.yml`。
+
 ## 仓库结构
 
 ```text

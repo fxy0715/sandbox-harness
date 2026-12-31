@@ -1,0 +1,59 @@
+name: Release Desktop
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Verify tag matches package version
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne "${{ github.ref_name }}") {
+            throw "Tag ${{ github.ref_name }} does not match package.json version v$version"
+          }
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run checks
+        run: pnpm check
+
+      - name: Build Windows installer
+        run: pnpm dist:desktop
+
+      - name: Verify release artifacts
+        shell: pwsh
+        run: |
+          Get-ChildItem release | Select-Object Name, Length
+          if (-not (Test-Path 'release/latest.yml')) { throw 'latest.yml not found' }
+          if (-not (Get-ChildItem release -Filter 'Sandbox-Harness-Setup-*.exe')) { throw 'installer not found' }
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/Sandbox-Harness-Setup-*.exe
+            release/Sandbox-Harness-Setup-*.exe.blockmap
+            release/latest.yml
+          fail_on_unmatched_files: true
+          generate_release_notes: true

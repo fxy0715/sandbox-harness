@@ -153,7 +153,8 @@
 - [ ] 桌面端接入 Application Layer（会话、运行、事件流与审批）
 - [ ] 桌面端与 Web 共享 React 渲染层组件与事件投影
 - [x] 桌面端打包配置与自动更新骨架（electron-builder NSIS + electron-updater）
-- [ ] 正式发布流水线（代码签名、应用图标、GitHub Release 自动发布与自动更新实测）
+- [x] Release workflow（推送 `v*` tag 自动检查、构建并发布 GitHub Release）
+- [ ] 正式发布验证与完善（代码签名、应用图标、自动更新端到端实测）
 
 验收标准：
 
