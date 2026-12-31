@@ -3,9 +3,9 @@ import electronUpdater from 'electron-updater'
 
 import { createJsonLogger } from '../../core/index.js'
 
+const { autoUpdater } = electronUpdater
 const logger = createJsonLogger()
 let initialized = false
-const { autoUpdater } = electronUpdater
 
 function safeUpdaterError(error: unknown): Record<string, unknown> {
   if (!error || typeof error !== 'object') return {}
@@ -24,6 +24,13 @@ export function setupAutoUpdater(): void {
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = true
   autoUpdater.logger = null
+
+  // Private GitHub repositories require authentication for release metadata and
+  // asset downloads; public repositories work without a token.
+  const token =
+    process.env['SANDBOX_HARNESS_GITHUB_TOKEN']?.trim() || process.env['GH_TOKEN']?.trim()
+  if (token) autoUpdater.addAuthHeader(token)
+  else logger.warn('updater.no_token', {})
   autoUpdater.on('error', (error) => {
     logger.warn('updater.error', safeUpdaterError(error))
   })

@@ -53,7 +53,7 @@ pnpm dist:desktop   # 生成 Windows NSIS 安装包与 latest.yml（release/）
 
 命令以 `package.json` 的 scripts 为准。
 
-发布桌面端：把 `package.json` 的 `version` 提升到新版本，提交后创建并推送对应的 `v*` tag（当前版本 v0.1.2）：
+发布桌面端：把 `package.json` 的 `version` 提升到新版本，提交后创建并推送对应的 `v*` tag（当前版本 v0.1.3）：
 
 ```powershell
 git tag v0.1.0
@@ -63,6 +63,8 @@ git push origin v0.1.0
 `.github/workflows/release.yml` 会检查 tag 与版本一致、运行 `pnpm check`、构建 Windows 安装包，并自动创建 GitHub Release 上传安装包、blockmap 与 `latest.yml`。
 
 可选的 Windows 代码签名：设置 `CSC_LINK` 与 `CSC_KEY_PASSWORD` 环境变量（证书 .pfx），构建与 Release workflow 会自动签名；未签名时更新可检测与下载，但安装前的签名校验会失败。
+
+私有仓库的自动更新：仓库私有时需设置 `SANDBOX_HARNESS_GITHUB_TOKEN`（或 `GH_TOKEN`）供桌面端认证检查更新；仓库公开时无需配置。
 
 ## 仓库结构
 

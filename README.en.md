@@ -55,7 +55,7 @@ pnpm dist:desktop   # build the Windows NSIS installer and latest.yml in release
 
 The scripts in `package.json` are the source of truth for commands.
 
-To publish the desktop app, bump `version` in `package.json`, commit, then create and push the matching `v*` tag (current: v0.1.2):
+To publish the desktop app, bump `version` in `package.json`, commit, then create and push the matching `v*` tag (current: v0.1.3):
 
 ```powershell
 git tag v0.1.0
@@ -65,6 +65,8 @@ git push origin v0.1.0
 `.github/workflows/release.yml` verifies the tag matches the package version, runs `pnpm check`, builds the Windows installer, and creates a GitHub Release with the installer, blockmap, and `latest.yml`.
 
 Optional Windows code signing: set the `CSC_LINK` and `CSC_KEY_PASSWORD` environment variables (.pfx certificate); builds and the Release workflow sign automatically. Unsigned updates can be detected and downloaded, but the pre-install signature check will fail.
+
+Auto-update for private repositories: set `SANDBOX_HARNESS_GITHUB_TOKEN` (or `GH_TOKEN`) so the desktop app can authenticate update checks; no configuration is needed for public repositories.
 
 ## Repository layout
 
