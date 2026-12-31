@@ -1,6 +1,6 @@
 {
   "name": "sandbox-harness",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Local-first AI agent harness",
   "author": "sandbox-harness",
@@ -21,7 +21,7 @@
     "dev:desktop": "electron-vite dev",
     "start:desktop": "electron-vite preview",
     "pack:desktop": "pnpm build:desktop && electron-builder --dir",
-    "dist:desktop": "pnpm build:desktop && electron-builder",
+    "dist:desktop": "pnpm build:desktop && electron-builder --publish never",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
