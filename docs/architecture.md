@@ -181,7 +181,7 @@ type EventType =
 | `model.completed` | 文本、思考、工具调用列表、`finishReason`、`usage` |
 | `tool.requested` | 已通过 Zod 校验的 `ToolCall` |
 | `approval.requested` | 工具名、参数摘要、影响范围与策略判定（脱敏） |
-| `approval.resolved` | 审批结果、原因与时间 |
+| `approval.resolved` | 审批结果、可选辅助评估分类或完全访问标记、原因与时间 |
 | `tool.started` | `callId` 与开始时间 |
 | `tool.completed` | `ToolResult`、耗时与结构化元数据 |
 | `context.compacted` | 摘要文本与被压缩的消息范围（不覆盖原消息） |

@@ -18,7 +18,7 @@
 
 ### 当前实现（M2）
 
-- `write_file`：在 workspace 内创建或覆盖文件并自动创建父目录；写入路径经 `resolveWorkspaceWritePath` 校验（含最近已存在祖先的 `realpath`）。
+- `write_file`：在 workspace 内创建或覆盖文件并自动创建父目录；写入路径经 `resolveWorkspaceWritePath` 校验（含最近已存在祖先的 `realpath`）。辅助审批自动放行的创建使用独占写入，目标已存在时失败，避免评估与执行之间发生覆盖。
 - `edit_file`：精确文本替换；目标缺失返回 `EDIT_TARGET_NOT_FOUND`，多处匹配且未设 `replaceAll` 返回 `EDIT_TARGET_NOT_UNIQUE`。
 - `run_shell`：Windows 默认 `powershell.exe -NoLogo -NoProfile -NonInteractive -Command`，POSIX 使用 `/bin/sh -c`；默认超时 30000ms；超时或 `AbortSignal` 终止整个进程树（Windows `taskkill /T /F`，POSIX 进程组 SIGTERM）；子进程仅继承环境变量白名单（不传递 API Key 等凭据）；返回 `meta.exitCode` / `signal`，非零退出返回 `SHELL_EXIT_NONZERO`。
 - 工具结果可带 `meta`；错误保留结构化 `code` 与可选 `meta`（如退出码）；写工具与 Shell 的审批由 [core.md](./core.md) 的策略与审批处理器负责。

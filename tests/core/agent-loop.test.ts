@@ -40,6 +40,41 @@ async function createSession(events: MemoryEventStore, workspaceRoot: string): P
 }
 
 describe('AgentLoop', () => {
+  it.each([false, true])('serializes streamed writes and reports storage failures (fail=%s)', async (fail) => {
+    const events = new MemoryEventStore()
+    const session = await createSession(events, await createWorkspace())
+    const append = events.append.bind(events)
+    let busy = false
+    let overlap = false
+    const seen: unknown[] = []
+    events.append = async (event) => {
+      if (busy) overlap = true
+      if (event.type === 'model.delta') {
+        busy = true
+        seen.push(event.payload)
+        await Promise.resolve()
+        busy = false
+        if (fail) throw new Error('delta write failed')
+      }
+      return append(event)
+    }
+    const loop = new AgentLoop({
+      events, tools: createBuiltInToolRegistry(),
+      llm: {
+        async streamChat(_request, emit) {
+          emit({ type: 'text_delta', text: 'a' })
+          emit({ type: 'text_delta', text: 'b' })
+          return { content: 'ab', toolCalls: [], finishReason: 'stop',
+            usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } }
+        },
+      },
+    })
+    const result = await loop.run({ session, prompt: 'test' })
+    expect(overlap).toBe(false)
+    expect(seen).toEqual((fail ? ['a'] : ['a', 'b']).map((text) => ({ type: 'text_delta', text })))
+    expect(result.run.status).toBe(fail ? 'failed' : 'completed')
+  })
+
   it('runs multiple deterministic fake-model tool turns and records replayable events', async () => {
     const workspace = await createWorkspace()
     const events = new MemoryEventStore()

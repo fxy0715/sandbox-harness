@@ -61,6 +61,7 @@ describeMySql('MySqlEventStore integration', () => {
     const sessions = await events.listSessions(200)
     expect(sessions.some((item) => item.id === sessionId)).toBe(true)
 
+    expect((await store.firstUserPrompts([sessionId])).get(sessionId)).toBe('hello mysql')
     const messages = await events.listMessages(sessionId)
     expect(messages.map((message) => message.role)).toEqual([
       'user',
@@ -100,6 +101,35 @@ describeMySql('MySqlEventStore integration', () => {
         session.id,
       ])
       expect((await store.listWorkspaces()).find((item) => item.id === workspace.id)?.sessionCount).toBe(1)
+
+      expect(await store.listChatSessions(workspace.id)).toMatchObject([
+        { id: session.id, pinned: false, archived: false, customTitle: null },
+      ])
+      await store.setSessionPreference(session.id, 'pinned', true)
+      await store.setSessionPreference(session.id, 'custom_title', 'New name')
+      await store.setSessionPreference(session.id, 'archived', true)
+      expect(await store.listChatSessions(workspace.id)).toMatchObject([
+        { id: session.id, pinned: true, archived: true, customTitle: 'New name' },
+      ])
+      await store.setSessionPreference(session.id, 'archived', false)
+      await store.setSessionPreference(session.id, 'pinned', false)
+      expect(await store.listChatSessions(workspace.id)).toMatchObject([
+        { pinned: false, archived: false, customTitle: 'New name' },
+      ])
+
+      const other = await store.createWorkspace({ name: 'Other', rootPath: join(rootPath, 'other') })
+      try {
+        await expect(store.updateWorkspace(workspace.id, 'Duplicate', other.rootPath)).rejects.toThrow()
+        expect((await store.getWorkspace(workspace.id))?.name).toBe('Renamed workspace')
+        expect((await store.getSession(session.id))?.workspaceRoot).toBe(rootPath)
+        const next = join(rootPath, 'new')
+        await store.updateWorkspace(workspace.id, 'Edited workspace', next)
+        expect(await store.getWorkspace(workspace.id)).toMatchObject({ name: 'Edited workspace', rootPath: next })
+        expect((await store.getSession(session.id))?.workspaceRoot).toBe(next)
+        expect((await store.read(session.id))[0]?.type).toBe('session.created')
+      } finally {
+        await store.deleteWorkspace(other.id)
+      }
 
       await store.deleteWorkspace(workspace.id)
       expect(await store.getWorkspace(workspace.id)).toBeNull()

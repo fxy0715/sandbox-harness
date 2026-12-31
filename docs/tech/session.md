@@ -19,13 +19,15 @@
 
 ### 当前实现（MySQL 会话存储，桌面端）
 
-- `src/session/mysql.ts`：`MySqlEventStore` 实现 `EventStore`；按会话以事务追加 `events`，同时维护 `sessions` 与 `messages` 投影；`read()` 按 `seq` 返回事件供重放，传入 `toolsOnly=true` 时只查询工具及审批事件以生成历史卡片，`listSessions()` / `getSession()` / `listMessages()` 供桌面端查询；`deleteSession()` 级联清理。
+- `src/session/mysql.ts`：`MySqlEventStore` 实现 `EventStore`；按会话以事务追加 `events`，同时维护 `sessions` 与 `messages` 投影；`read()` 按 `seq` 返回事件供重放，传入 `toolsOnly=true` 时只查询工具及审批事件以生成历史卡片，`listSessions()` / `getSession()` / `listMessages()` 供桌面端查询；`firstUserPrompts()` 按会话批量读取序号最小的用户消息开头（最多 512 字符），供桌面端生成标题；`listChatSessions()` 关联 `session_preferences` 读取自定义名称、置顶和归档状态，`setSessionPreference()` 仅更新指定字段，不改变消息、事件与最近对话时间。通过 `pnpm db:init` 为旧库补表，`deleteSession()` 级联清理。
 - MySQL 连接默认带 `ssl: { rejectUnauthorized: false }`：`caching_sha2_password` 在服务端凭据缓存未热时需要 TLS 或 RSA 公钥交换，本地 MySQL 8 自带自签证书，走 TLS 可避免 `Server requested authentication using caching_sha2_password` 错误。
 - `db/mysql-schema.sql` 定义 `workspaces`、`sessions`、`events`、`messages` 四张表（InnoDB、utf8mb4）；`sessions.workspace_id` 关联 `workspaces.id`，旧库由 `pnpm db:init` 自动补列、建索引并按 `workspace_root` 回填默认工作区。
 - `MySqlEventStore` 提供 `listWorkspaces` / `getWorkspace` / `findWorkspaceByRoot` / `createWorkspace` / `renameWorkspace` / `deleteWorkspace` 与 `listSessionsByWorkspace`；删除工作区在同一事务内级联删除其会话、消息与事件，不删除磁盘文件。
 - `sessions.default_model` 支持按会话更新并持久化（桌面端模型下拉框使用）。
 - 连接信息仅从环境变量读取：`SANDBOX_HARNESS_MYSQL_HOST`、`SANDBOX_HARNESS_MYSQL_PORT`、`SANDBOX_HARNESS_MYSQL_USER`、`SANDBOX_HARNESS_MYSQL_PASSWORD`、`SANDBOX_HARNESS_MYSQL_DATABASE`；默认 `127.0.0.1:3306`、用户 `root`、库 `sandbox_harness`。
 - 决策与取舍见 [ADR 0001](../adr/0001-mysql-session-storage.md)。M3 的 JSONL 恢复、HTTP/SSE 与 Web API 仍待实现。
+
+- `updateWorkspace()` 在同一事务内校验目录不重复，更新工作区名称、根目录及按 workspace_id 关联的会话目录。历史事件和消息保持原样，不移动本地文件。
 
 ## 2. 存储位置与格式
 

@@ -1,6 +1,6 @@
 # 技术设计：core
 
-> - 状态：实现中（M1 核心循环、M2 权限策略 / 审批 / 日志已实现）
+> - 状态：实现中（M1 核心循环、M2 权限策略 / 审批 / 日志、可选模型辅助审批已实现）
 > - 代码位置：`src/core/`
 > - 上级文档：[架构设计](../architecture.md) · [需求文档](../requirements.md)
 
@@ -17,7 +17,7 @@
 - `src/core/errors.ts`：`HarnessError`、`isAbortError`、`toRunErrorInfo`。
 - `src/core/ports.ts`：`EventStore` 接口（`append` / `read`），由 `src/session/` 实现。
 - `src/core/session-service.ts`：`SessionService.create()` 创建 Session 并追加 `session.created`。
-- `src/core/agent-loop.ts`：`AgentLoop.run()` 驱动多轮模型调用；默认 `maxTurns = 20`；依次写入 `run.started`、`message.appended`、`model.delta`、`model.completed`、`tool.requested`、`tool.started`、`tool.completed` 与终态事件。
+- `src/core/agent-loop.ts`：`AgentLoop.run()` 驱动多轮模型调用；默认 `maxTurns = 20`；同一轮流式增量按接收顺序串行落库，写入失败时停止后续增量并报告失败。依次写入 `run.started`、`message.appended`、`model.delta`、`model.completed`、`tool.requested`、`tool.started`、`tool.completed` 与终态事件。
 - 工具按模型返回顺序串行执行；工具失败或参数/路径错误作为 `isError` 结果回填模型，不终止 Run。
 - `AbortSignal` 已中止时写入 `run.cancelled` 并返回 `RUN_CANCELLED`；达到最大轮数写入 `run.failed`（`MAX_TURNS_EXCEEDED`）。
 
@@ -104,6 +104,12 @@ async function run(sessionId: string, input: UserInput, signal: AbortSignal) {
 | `fullAccess` | 依策略 | 依策略 | 依策略 | 依策略 |
 
 ## 4. 审批策略
+
+- `approvalMode` 默认 ask，assist 委托模型评估，full 在入口明确授权后跳过逐次询问并记录 `approval.resolved.fullAccess`。三档仅作用于策略判定为 ask 的操作，不能覆盖 readOnly 拒绝或路径边界。
+
+- `src/core/approval-review.ts` 仅对已有人工审批通道且显式启用辅助审批的 `ask` 请求生效。当前模型单独接收本轮用户目标和单个工具参数，不提供工具或会话历史。15 秒超时，评估用量计入本轮。疑似密钥、超过 12000 字符的输入直接转人工。
+- 仅正常结束、无工具调用、完整输出 `LOW` 且通过本地检查时允许一次。普通 .txt/.md 仅允许新建或单处小范围编辑，现有文件覆盖、隐藏路径、敏感文件、批量替换等转人工。Shell 仅允许少数精确匹配的只读命令。模型异常、结果不明确、文件检查异常均转人工。拒绝后本轮剩余请求全部由用户确认。
+- `approval.requested.assisted` 标记评估开始，`approval.resolved.review` 保存评估分类，兼容旧事件。只记录分类，不保存模型评估正文。
 
 - `ask`：展示工具名、参数摘要、影响范围，用户确认后才执行；超时视为拒绝。
 - `allow_once`：仅本次调用放行，不改变会话默认策略。
