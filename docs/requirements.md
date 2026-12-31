@@ -82,10 +82,10 @@
 
 交付项：
 
-- [ ] OpenAI-compatible SSE 适配器 + 真实模型配置（环境变量）
-- [ ] `write_file`、`edit_file`、`run_shell`
-- [ ] 工作区边界与审批流程（CLI y/n）
-- [ ] usage 统计与基础日志
+- [x] OpenAI-compatible SSE 适配器 + 真实模型配置（环境变量）
+- [x] `write_file`、`edit_file`、`run_shell`
+- [x] 工作区边界与审批流程（CLI y/n）
+- [x] usage 统计与基础日志
 
 验收标准：
 
@@ -99,15 +99,19 @@
 交付项：
 
 - [ ] JSONL 事件恢复、中断状态处理
-- [ ] SQLite 投影（`sessions` / `runs`，`events_index` 可选）可从 JSONL 重建
+- [ ] MySQL 持久化（`sessions` / `messages` / `events`，`pnpm db:init` 建表）与恢复
+- [x] 桌面端对话界面与 MySQL 会话记录（会话列表、消息发送与历史读取）
+- [x] 桌面端工作区管理（目录选择添加、切换、重命名、删除，按工作区筛选会话）
 - [ ] Fastify/Hono 服务 + SSE 推送
-- [ ] React 聊天界面、工具卡片、审批弹窗、会话列表
+- [ ] Web 聊天界面、工具卡片、审批弹窗、会话列表
 
 验收标准：
 
 - 重启后可从 JSONL 事件日志重放会话；缺少终态事件的 `running` Run 标记为 `interrupted`，已生成的助手文本保留（G5）。
 - 处于 `pending/approved` 且无结果的工具调用标记为「中断，未确认是否执行」；有副作用的工具不会自动重放（G5）。
-- SQLite 投影可由 JSONL 事件日志重建；删除 SQLite 数据库后重建，`sessions` 与 `runs` 的查询结果与重放前一致（G5）。
+- 桌面端对话界面可新建会话、发送消息、显示流式回复并读取历史消息；会话与消息在重启后仍从本地 MySQL 恢复（G1、G5、G7）。
+- MySQL 中 `events` 按会话 `seq` 严格递增，`messages` 投影与 `message.appended` 事件一致；会话与消息查询结果与事件重放一致（G5）。
+- 桌面端可添加/切换/重命名/删除工作区；新会话归属当前工作区，会话列表按工作区隔离；删除工作区不删除磁盘文件（G1、G4）。
 - 本地 HTTP 服务提供事件 SSE 推送，支持创建会话、启动 Run、取消运行和提交审批；默认只监听 `127.0.0.1` 并使用随机本地鉴权令牌（G4）。
 - 浏览器 UI 覆盖「新建会话 → 提问 → 审批 → 工具结果 → 最终回答」流程，并通过 Playwright 端到端测试；会话列表可用（G3）。
 
@@ -148,14 +152,16 @@
 - [x] Electron 桌面端架构脚手架（main/preload/renderer 分层、IPC 契约、安全默认值与 electron-vite 构建）
 - [ ] 桌面端接入 Application Layer（会话、运行、事件流与审批）
 - [ ] 桌面端与 Web 共享 React 渲染层组件与事件投影
-- [ ] 桌面端打包分发（首版 Windows，后续跨平台）
+- [x] 桌面端打包配置与自动更新骨架（electron-builder NSIS + electron-updater）
+- [ ] 正式发布流水线（代码签名、应用图标、GitHub Release 自动发布与自动更新实测）
 
 验收标准：
 
 - 执行 `pnpm build` 同时产出核心 `dist/` 与桌面端 `out/`；执行 `pnpm dev:desktop` 可启动最小桌面窗口。窗口启用 `contextIsolation` 与 `sandbox`、关闭 `nodeIntegration`，renderer 只能通过 preload 白名单 API 与 main 通信（G4、G7）。
 - 桌面端通过 Application Layer 完成「新建会话 → 提问 → 流式事件 → 审批 → 工具结果 → 最终回答」，不复制 core 业务逻辑（G3、G4）。
 - 桌面端与 Web 共用同一套会话/事件契约与 React 组件，差异仅在传输适配层（见 [desktop.md](./tech/desktop.md)）。
-- 完成桌面端打包（目标平台首版 Windows），并对打包产物做一次启动冒烟验证（G7）。
+- `pnpm dist:desktop` 可生成 Windows NSIS 安装包与 `latest.yml`；打包产物 `release/win-unpacked/Sandbox Harness.exe` 可启动并进入桌面界面（当前使用默认图标、未签名）（G7）。
+- 自动更新只在打包模式下触发启动检查（`app.isPackaged`），开发/预览模式不检查；正式发布签名与自动更新端到端验证留待发布阶段。
 
 ## 4. 待确认问题（Open Questions）
 

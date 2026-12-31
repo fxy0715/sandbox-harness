@@ -1,7 +1,7 @@
 # AGENTS.md
 
 sandbox-harness 是本地优先的 AI Agent Harness。
-当前 M1 最小核心循环已完成（M2 待开始）：领域 / 事件模型、内存与 JSONL 事件日志、fake LLM adapter、只读工具、Agent Loop 与最小 CLI 已落地；Electron 桌面端架构脚手架已落地；文档为 Draft v0.1（待评审）。
+当前 M2 已完成，并已落地桌面端对话 + 工作区管理 + MySQL 会话存储（M3 其他项待继续）：最小核心循环、真实模型 OpenAI-compatible SSE 适配器、写工具 / 编辑 / Shell、权限策略与审批流程、基础日志、Electron 桌面端聊天界面、模型切换、工作区管理（添加/切换/重命名/删除）与本地 MySQL 会话记录；文档为 Draft v0.1（待评审）。
 
 ## 文档地图
 
@@ -21,16 +21,18 @@ sandbox-harness 是本地优先的 AI Agent Harness。
 - `src/llm/` — LLM 适配器接口与实现
 - `src/tools/` — 工具注册表与内置工具
 - `src/sandbox/` — 工作区路径边界与子进程执行
-- `src/session/` — 事件存储、恢复与 SQLite 投影
+- `src/session/` — 事件存储、恢复与 MySQL 会话记录
 - `src/prompt/` — 上下文组装、裁剪与压缩
 - `tests/` — 测试，按 `src/` 结构镜像
 - `docs/` — 需求、架构、模块技术设计与 ADR
+- `db/` — MySQL 建表 SQL（`mysql-schema.sql`）
+- `scripts/` — 文档校验与 `init-mysql.mjs`（`pnpm db:init`）
 
 MVP 阶段保持单包 `src/`；模块边界稳定后再拆 pnpm workspace，拆分目标见 `docs/architecture.md` 的“代码目录（演进目标）”。
 
 ## 常用命令
 
-`package.json` 的 scripts 是命令的唯一来源。提交前运行 `pnpm check`（typecheck + 单测 + 文档校验）；单独校验文档用 `pnpm docs:check`；`pnpm build` 构建核心（`dist/`）与桌面端（`out/`）；M1 CLI 用 `pnpm dev -- run --model fake <prompt>`；桌面端开发用 `pnpm dev:desktop`，预览生产构建用 `pnpm start:desktop`。
+`package.json` 的 scripts 是命令的唯一来源。提交前运行 `pnpm check`（typecheck + 单测 + 文档校验）；单独校验文档用 `pnpm docs:check`；`pnpm build` 构建核心（`dist/`）与桌面端（`out/`）；CLI 用 `pnpm dev -- run --model fake <prompt>` 或 `--model <name>`（真实模型读取 `SANDBOX_HARNESS_API_KEY` / `SANDBOX_HARNESS_BASE_URL`；`cmaiot` preset 读取 `ONEROUTER_CMAIOT_API_KEY` 并默认 `Auto` / `https://onerouter.cmaiot.cn/v1`；`SANDBOX_HARNESS_PROVIDER=workbuddy` 读取 `~/.workbuddy/models.json` 的模型列表/地址，但 WorkBuddy 的 apiKey 是 `$wbEncrypted` 加密对象不可直接复用，仍需 env 提供密钥；写操作需 `--policy workspaceWrite` 并 y/N 审批）；桌面端开发用 `pnpm dev:desktop`（renderer HMR，main/preload 源码变更会自动重建并重启 Electron），预览生产构建用 `pnpm start:desktop`；打包用 `pnpm pack:desktop`（目录版）或 `pnpm dist:desktop`（NSIS 安装包，输出 `release/`，已忽略）；MySQL 建表用 `pnpm db:init`（读取 `SANDBOX_HARNESS_MYSQL_*` 环境变量）。
 
 ## 开发约定
 
@@ -39,6 +41,7 @@ MVP 阶段保持单包 `src/`；模块边界稳定后再拆 pnpm workspace，拆
 - API Key 等凭据只从环境变量或凭据存储读取，不写入代码、日志、会话事件与前端可见字段。
 - 测试使用 fake LLM adapter / mock SSE server，确定性优先，不消耗真实 token。
 - Electron 安全边界：renderer 运行在 `contextIsolation` + `sandbox` 下且禁用 Node；只能通过 preload 的 `window.desktop` 白名单 API 访问 main；业务规则放 `src/core/`，main/preload 只做适配；IPC 通道与 DTO 由 `src/desktop/shared/ipc.ts` 统一声明。
+- MySQL 凭据只从 `SANDBOX_HARNESS_MYSQL_*` 环境变量读取，只在 Electron main / 服务端使用，不进入 renderer、日志、事件或仓库；建表/迁移脚本可重复执行且不删除已有数据。
 
 ## 文档与代码同步
 

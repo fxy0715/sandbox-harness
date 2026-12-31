@@ -10,9 +10,18 @@ export interface Session {
   id: string
   title: string
   workspaceRoot: string
+  workspaceId?: string
   createdAt: string
   updatedAt: string
   defaultModel: string
+}
+
+export interface Workspace {
+  id: string
+  name: string
+  rootPath: string
+  createdAt: string
+  updatedAt: string
 }
 
 export interface Run {
@@ -122,6 +131,22 @@ export interface ToolCompletedPayload {
   result: ToolResult
   durationMs: number
   meta?: Record<string, unknown>
+}
+
+export type ApprovalDecision = 'allow_once' | 'deny'
+
+export interface ApprovalRequestedPayload {
+  callId: string
+  toolName: string
+  argsSummary: string
+  reason: string
+}
+
+export interface ApprovalResolvedPayload {
+  callId: string
+  decision: ApprovalDecision
+  reason?: string
+  decidedAt: string
 }
 
 export interface RunCompletedPayload {

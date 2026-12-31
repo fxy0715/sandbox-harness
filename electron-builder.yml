@@ -1,0 +1,37 @@
+appId: com.sandboxharness.desktop
+productName: Sandbox Harness
+asar: true
+
+directories:
+  output: release
+
+files:
+  - out/**/*
+  - package.json
+  - "!**/*.map"
+
+win:
+  target:
+    - nsis
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Sandbox Harness
+  artifactName: Sandbox-Harness-Setup-${version}.${ext}
+
+mac:
+  target:
+    - dmg
+  category: public.app-category.developer-tools
+
+linux:
+  target:
+    - AppImage
+  category: Development
+
+publish:
+  provider: github
+  owner: fxy0715
+  repo: sandbox-harness

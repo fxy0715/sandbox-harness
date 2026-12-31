@@ -11,7 +11,7 @@
 ## 当前实现（M1）
 
 - `DEFAULT_SYSTEM_PROMPT` 提供核心行为约束（本地优先、先使用只读工具检查工作区、如实报告工具错误）。
-- `buildInitialMessages({ prompt, systemPrompt?, history? })` 按 system → 历史消息 → 当前用户输入的顺序组装 `LlmMessage[]`。
+- `buildInitialMessages({ prompt, systemPrompt?, history? })` 按 system → 历史消息 → 当前用户输入的顺序组装 `LlmMessage[]`；M2 起 CLI 交互式多轮输入通过 `history` 复用上下文。
 - Agent Loop 在每轮工具结果回填后继续向消息列表追加 assistant / tool 消息；预算裁剪、摘要压缩、token 估算与多模态在 M4 实现。
 
 ## 2. 上下文组装顺序

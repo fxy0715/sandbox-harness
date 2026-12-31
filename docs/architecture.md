@@ -166,7 +166,7 @@ type EventType =
 - 事件只追加，不更新、不删除
 - 事件序号在会话内跨 Run 连续递增，便于排序和去重
 - 消息原文和工具结果全文保存在事件中（超长结果另存附件，事件只引用）
-- SQLite 中的会话列表、运行状态是事件日志的投影，可重建
+- 会话列表、消息列表是事件日志的查询投影（当前桌面端落库到本地 MySQL 的 `sessions` / `messages` 表，事件保存在 `events` 表；决策见 [ADR 0001](./adr/0001-mysql-session-storage.md)）
 
 ### 3.3 事件载荷约定
 
@@ -202,7 +202,7 @@ type EventType =
 | 本地服务 | Fastify 或 Hono | Web 模式下提供 HTTP + SSE |
 | 前端 | React + Vite + TypeScript | Web 与桌面 renderer 共用 UI 组件：流式聊天、工具卡片、审批弹窗、diff 预览 |
 | 桌面端 | Electron + electron-vite（Vite + React） | 桌面入口位于 `src/desktop/`，详见 [desktop.md](./tech/desktop.md) |
-| 持久化 | JSONL + SQLite（better-sqlite3） | 事件日志以 JSONL 为准，SQLite 做索引 |
+| 持久化 | JSONL + 本地 MySQL 8（mysql2） | CLI / 可移植场景用 JSONL；桌面端用 MySQL 的 `workspaces` / `sessions` / `messages` / `events` 表，SQLite 方案暂缓 |
 | MCP | `@modelcontextprotocol/sdk` | 标准协议接入外部工具 |
 | 日志 | pino | 结构化日志，敏感字段脱敏 |
 | 测试 | Vitest + Playwright | 核心单测、mock LLM 集成测试、前端与桌面端 E2E |
@@ -293,18 +293,18 @@ sandbox-harness/
 └── README.md
 ```
 
-MVP 可先放在单包 `src/` 下按模块分目录，边界稳定后再拆 workspace 包。当前 M0、M1 已完成：核心循环（领域/事件模型、fake LLM、只读工具、Agent Loop 与最小 CLI）已落地；桌面端 Electron 壳已在 `src/desktop/` 落地脚手架。模块源码、模块技术文档与状态如下：
+MVP 可先放在单包 `src/` 下按模块分目录，边界稳定后再拆 workspace 包。当前 M0、M1、M2 已完成：核心循环、真实模型 SSE 适配器、写工具 / 编辑 / Shell、审批流程与基础日志已落地；桌面端 Electron 壳已在 `src/desktop/` 落地脚手架。模块源码、模块技术文档与状态如下：
 
 | 模块 | 源码目录 | 技术文档 | 当前状态 |
 |---|---|---|---|
-| core（Agent Loop、事件模型、权限策略、Application Layer） | `src/core/` | [core.md](./tech/core.md) | 实现中（M1 核心循环已实现，权限策略 / 审批待 M2） |
-| llm（LLM 适配器） | `src/llm/` | [llm.md](./tech/llm.md) | 实现中（M1 fake adapter 已实现，M2 真实适配器待实现） |
-| tools（工具注册表与内置工具） | `src/tools/` | [tools.md](./tech/tools.md) | 实现中（M1 只读工具已实现，M2 写操作与 M4 MCP / 网络工具待实现） |
-| sandbox（路径边界与子进程执行） | `src/sandbox/` | [sandbox.md](./tech/sandbox.md) | 实现中（M1 路径边界已实现，M2 子进程执行与 M5 强隔离待实现） |
-| session（事件存储、恢复与投影） | `src/session/` | [session.md](./tech/session.md) | 实现中（M1 内存 / JSONL 事件日志与重放已实现，M3 SQLite 与恢复待实现） |
+| core（Agent Loop、事件模型、权限策略、Application Layer） | `src/core/` | [core.md](./tech/core.md) | 实现中（M1 核心循环、M2 权限策略 / 审批 / 日志已实现） |
+| llm（LLM 适配器） | `src/llm/` | [llm.md](./tech/llm.md) | 实现中（M1 fake adapter、M2 OpenAI-compatible SSE 适配器已实现） |
+| tools（工具注册表与内置工具） | `src/tools/` | [tools.md](./tech/tools.md) | 实现中（M1 只读工具、M2 写工具 / 编辑 / Shell 已实现，M4 MCP 与网络工具待实现） |
+| sandbox（路径边界与子进程执行） | `src/sandbox/` | [sandbox.md](./tech/sandbox.md) | 实现中（M1 路径边界、M2 子进程执行已实现，M5 强隔离待实现） |
+| session（事件存储、恢复与投影） | `src/session/` | [session.md](./tech/session.md) | 实现中（M1 内存 / JSONL 与重放、M2 MySQL 会话与工作区存储已实现，M3 恢复与 Web API 待实现） |
 | prompt（上下文组装与压缩） | `src/prompt/` | [prompt.md](./tech/prompt.md) | 实现中（M1 基础组装已实现，M4 预算与压缩待实现） |
-| cli（命令行入口：参数解析、事件渲染、审批交互） | `src/cli/` | [cli.md](./tech/cli.md) | 实现中（M1 最小 CLI 已实现，M2 交互增强与 M3 sessions / resume 待实现） |
-| desktop（Electron 壳：主进程、preload、React renderer、IPC 契约） | `src/desktop/` | [desktop.md](./tech/desktop.md) | 实现中（脚手架已落地，业务接入与打包待后续里程碑） |
+| cli（命令行入口：参数解析、事件渲染、审批交互） | `src/cli/` | [cli.md](./tech/cli.md) | 实现中（M1 最小 CLI、M2 真实模型 / 审批 / 交互已实现，M3 sessions / resume 待实现） |
+| desktop（Electron 壳：主进程、preload、React renderer、IPC 契约） | `src/desktop/` | [desktop.md](./tech/desktop.md) | 实现中（桌面端对话、模型切换、工作区管理与 MySQL 会话记录已落地，更多业务界面与打包待后续） |
 
 ## 10. 参考资料
 

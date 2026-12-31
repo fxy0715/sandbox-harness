@@ -1,4 +1,5 @@
 import type {
+  ApprovalResolvedPayload,
   HarnessEvent,
   Message,
   Run,
@@ -57,7 +58,15 @@ export function replayEvents(events: HarnessEvent[]): ReplayedState {
       case 'tool.completed': {
         const payload = event.payload as ToolCompletedPayload
         const call = toolCalls.get(payload.result.callId)
-        if (call) call.status = payload.result.isError ? 'failed' : 'succeeded'
+        if (call && call.status !== 'denied') {
+          call.status = payload.result.isError ? 'failed' : 'succeeded'
+        }
+        break
+      }
+      case 'approval.resolved': {
+        const payload = event.payload as ApprovalResolvedPayload
+        const call = toolCalls.get(payload.callId)
+        if (call) call.status = payload.decision === 'allow_once' ? 'approved' : 'denied'
         break
       }
       case 'run.completed': {

@@ -5,6 +5,7 @@ import type { Session } from './types.js'
 
 export interface CreateSessionInput {
   workspaceRoot: string
+  workspaceId?: string
   title?: string
   defaultModel?: string
   id?: string
@@ -33,6 +34,7 @@ export class SessionService {
       id: input.id ?? this.idFactory(),
       title: input.title ?? 'New session',
       workspaceRoot: input.workspaceRoot,
+      ...(input.workspaceId !== undefined ? { workspaceId: input.workspaceId } : {}),
       createdAt: timestamp,
       updatedAt: timestamp,
       defaultModel: input.defaultModel ?? 'fake',

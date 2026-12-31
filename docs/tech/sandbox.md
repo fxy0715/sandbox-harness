@@ -1,6 +1,6 @@
 # 技术设计：sandbox
 
-> - 状态：实现中（M1 路径边界已实现，M2 子进程执行与 M5 可选强隔离待实现）
+> - 状态：实现中（M1 路径边界、M2 子进程执行已实现，M5 可选强隔离待实现）
 > - 代码位置：`src/sandbox/`
 > - 上级文档：[架构设计](../architecture.md) · [需求文档](../requirements.md)
 
@@ -13,7 +13,13 @@
 - `src/sandbox/index.ts` 提供 `resolveWorkspacePath(workspaceRoot, inputPath)` 与 `isPathInside(root, target)`。
 - 路径先 `resolve` 再做词法边界检查，随后对存在目标做 `realpath` 二次检查，拦截 `..`、工作区外绝对路径与符号链接逃逸；拒绝设备前缀（`\\?\`、`\\.\`、`//?/`、`//./`）与 NUL 字符。
 - 路径错误抛出 `PathAccessError`（`code = 'PATH_OUTSIDE_WORKSPACE'` 或 `PATH_INVALID`），工具层转为结构化错误结果。
-- `read_file`、`glob`、`grep` 已接入该边界；子进程执行器与强隔离尚未实现。
+- `read_file`、`glob`、`grep` 已接入该边界；子进程执行器在 M2 实现（见下），强隔离待 M5。
+
+### 当前实现（M2）
+
+- `resolveWorkspaceWritePath` 对尚未存在的目标向上查找最近已存在的祖先并做 `realpath` 边界校验，拦截通过不存在路径或符号链接父目录写到 workspace 外；`write_file` 使用该函数。
+- `run_shell` 以工作区根目录为 cwd，仅传递最小环境变量白名单；默认 30s 超时，超时或 `AbortSignal` 时终止整个进程树并返回 `TOOL_TIMEOUT` / `TOOL_CANCELLED`。
+- 路径测试覆盖 `..`、工作区外绝对路径、设备前缀与 Windows 盘符路径；强隔离仍为 M5 演进项。
 
 ## 2. 路径与执行安全
 

@@ -1,6 +1,6 @@
 # 技术设计：session
 
-> - 状态：实现中（M1 内存与 JSONL 事件日志 / 重放已实现，M3 SQLite 投影与恢复待实现）
+> - 状态：实现中（M1 内存 / JSONL 与重放、M2 MySQL 会话存储已实现，M3 恢复与 Web API 待实现）
 > - 代码位置：`src/session/`
 > - 上级文档：[架构设计](../architecture.md) · [需求文档](../requirements.md)
 
@@ -13,8 +13,18 @@
 - `MemoryEventStore` 与 `JsonlEventStore` 实现 `EventStore`：按会话分配从 1 开始严格递增的 `seq`，并发追加按会话串行化。
 - JSONL 存储路径为 `<dataDir>/<sessionId>.jsonl`，逐行 JSON 追加；读取不存在的文件返回空数组。
 - `replayEvents(events)` 按 `seq` 重放 `session.created`、`run.*`、`message.appended`、`tool.requested`、`tool.started`、`tool.completed`，重建 Session、Run、Message、ToolCall 状态与 `lastSeq`。
+- `replayEvents` 同时处理 `approval.requested` / `approval.resolved`，用户拒绝的 ToolCall 保持 `denied`；`tool.completed` 的 `isError` 决定 `succeeded` / `failed`。
 - Agent Loop 事件与状态字段见 [core.md](./core.md)。
 - SQLite 索引/投影与中断恢复在 M3 实现。
+
+### 当前实现（MySQL 会话存储，桌面端）
+
+- `src/session/mysql.ts`：`MySqlEventStore` 实现 `EventStore`；按会话以事务追加 `events`，同时维护 `sessions` 与 `messages` 投影；`read()` 按 `seq` 返回事件供重放，`listSessions()` / `getSession()` / `listMessages()` 供桌面端查询；`deleteSession()` 级联清理。
+- `db/mysql-schema.sql` 定义 `workspaces`、`sessions`、`events`、`messages` 四张表（InnoDB、utf8mb4）；`sessions.workspace_id` 关联 `workspaces.id`，旧库由 `pnpm db:init` 自动补列、建索引并按 `workspace_root` 回填默认工作区。
+- `MySqlEventStore` 提供 `listWorkspaces` / `getWorkspace` / `findWorkspaceByRoot` / `createWorkspace` / `renameWorkspace` / `deleteWorkspace` 与 `listSessionsByWorkspace`；删除工作区在同一事务内级联删除其会话、消息与事件，不删除磁盘文件。
+- `sessions.default_model` 支持按会话更新并持久化（桌面端模型下拉框使用）。
+- 连接信息仅从环境变量读取：`SANDBOX_HARNESS_MYSQL_HOST`、`SANDBOX_HARNESS_MYSQL_PORT`、`SANDBOX_HARNESS_MYSQL_USER`、`SANDBOX_HARNESS_MYSQL_PASSWORD`、`SANDBOX_HARNESS_MYSQL_DATABASE`；默认 `127.0.0.1:3306`、用户 `root`、库 `sandbox_harness`。
+- 决策与取舍见 [ADR 0001](../adr/0001-mysql-session-storage.md)。M3 的 JSONL 恢复、HTTP/SSE 与 Web API 仍待实现。
 
 ## 2. 存储位置与格式
 

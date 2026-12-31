@@ -1,6 +1,7 @@
 import { app, BrowserWindow } from 'electron'
 
 import { registerIpcHandlers } from './ipc.js'
+import { setupAutoUpdater } from './updater.js'
 import { createMainWindow } from './window.js'
 
 app.enableSandbox()
@@ -29,5 +30,6 @@ if (!hasSingleInstanceLock) {
   void app.whenReady().then(() => {
     registerIpcHandlers()
     createMainWindow()
+    setupAutoUpdater()
   })
 }

@@ -15,13 +15,19 @@
 
 ## Status
 
-The project is in the **M0 and M1 complete, M2 pending** stage, with the Electron desktop architecture scaffold already in place. The requirements and architecture documents are Draft v0.1 and pending review:
+The project is in the **M0, M1, and M2 complete, M3 in progress** stage. The requirements and architecture documents are Draft v0.1 and pending review:
 
 - Requirements, architecture, module technical docs, and AI navigation are in place
 - The pnpm + TypeScript + Vitest single-package scaffold, documentation checks, and CI configuration are in place
 - The Electron desktop scaffold is in place: `src/desktop/` (`main` / `preload` / `renderer` / `shared`), electron-vite build, and secure defaults
 - The M1 minimal core loop is implemented: domain/event model, in-memory and JSONL event logs, fake LLM adapter, read-only tools (`read_file` / `glob` / `grep`), Agent Loop, and a minimal CLI
-- The desktop app is still a placeholder UI; real models, write operations, persistence, and the Web UI follow in M2+
+- M2 is implemented: OpenAI-compatible SSE adapter, `write_file` / `edit_file` / `run_shell`, permission policy with CLI y/N approval, usage accounting, and redacted JSON logging
+- The Electron desktop chat is implemented: session list, streaming messages, and local MySQL storage for sessions / messages / events (`sandbox_harness` database)
+- The desktop composer toolbar includes a model dropdown and an up-arrow send button at the bottom right; the selected model is persisted per session in MySQL
+- The desktop app supports workspace management: add via folder picker, switch, rename, and delete (without deleting local files); sessions are isolated per workspace and persisted in MySQL
+- The chat UI is polished: dark theme, avatars and bubbles, Markdown rendering (headings, lists, tables, code blocks), empty-state suggestion chips, and a clearer workspace/session sidebar
+- electron-builder packaging (Windows NSIS / macOS dmg / Linux AppImage) and an electron-updater auto-update skeleton are configured (packaged builds check GitHub Releases on startup)
+- The rest of M3 (JSONL recovery, HTTP/SSE, Web UI) remains in progress
 - Upcoming work follows the milestones in the [requirements document](./docs/requirements.md), with documentation updated alongside the code
 
 ## Development
@@ -35,9 +41,15 @@ pnpm docs:check  # documentation links and module mappings only
 pnpm test:watch  # run tests in watch mode
 pnpm build       # build core to dist/ and desktop to out/
 pnpm dev -- run --model fake "check workspace"  # M1 minimal CLI (multi-turn tool calls with fake model)
-pnpm dev:desktop    # run the Electron desktop app in dev mode
+$env:SANDBOX_HARNESS_API_KEY = "<key>"; pnpm dev -- run --model <model> --policy workspaceWrite "task"  # M2 real model (optional SANDBOX_HARNESS_BASE_URL)
+$env:ONEROUTER_CMAIOT_API_KEY = "<key>"; pnpm dev -- run --model Auto "task"  # use cmaiot (default base URL https://onerouter.cmaiot.cn/v1)
+$env:SANDBOX_HARNESS_PROVIDER = "workbuddy"; $env:ONEROUTER_CMAIOT_API_KEY = "<key>"; pnpm dev -- run --model Auto "task"  # reuse WorkBuddy model list/URLs; key still comes from env
+$env:SANDBOX_HARNESS_MYSQL_USER = "root"; $env:SANDBOX_HARNESS_MYSQL_PASSWORD = "<password>"; pnpm db:init  # create MySQL database and tables
+pnpm dev:desktop    # run Electron in dev mode (renderer HMR; main/preload changes rebuild and restart Electron)
 pnpm build:desktop  # build the desktop app only to out/
 pnpm start:desktop  # preview the desktop production build
+pnpm pack:desktop   # build the unpacked app directory in release/win-unpacked/
+pnpm dist:desktop   # build the Windows NSIS installer and latest.yml in release/
 ```
 
 The scripts in `package.json` are the source of truth for commands.
@@ -54,9 +66,13 @@ The scripts in `package.json` are the source of truth for commands.
 ├── docs/
 │   ├── requirements.md  # requirements and milestone acceptance
 │   ├── architecture.md  # architecture overview
-│   └── tech/            # technical designs for six core modules, the CLI, and the desktop app
+│   ├── tech/            # technical designs for six core modules, the CLI, and the desktop app
+│   └── adr/             # architecture decision records (e.g. MySQL session storage)
+├── db/
+│   └── mysql-schema.sql # MySQL session / event / message tables
 ├── scripts/
-│   └── check-docs.mjs   # documentation link and module mapping checks
+│   ├── check-docs.mjs   # documentation link and module mapping checks
+│   └── init-mysql.mjs   # create the sandbox_harness database and tables (pnpm db:init)
 ├── src/                 # single-package source
 │   ├── desktop/         # Electron main / preload / React renderer / shared IPC contract
 │   └── ...              # core module and CLI entry placeholders
@@ -79,8 +95,8 @@ See the [requirements document](./docs/requirements.md) for detailed deliverable
 
 - [x] M0 Documentation and repository scaffold
 - [x] M1 Minimal core loop (CLI + mock model)
-- [ ] M2 Real models and first write operations
-- [ ] M3 Persistence and Web UI
+- [x] M2 Real models and first write operations
+- [ ] M3 Persistence and Web UI (desktop chat and MySQL session storage are in place)
 - [ ] M4 Context and extensions
 - [ ] M5 Enhancements and isolation
 - [ ] M6 Desktop app (Electron)

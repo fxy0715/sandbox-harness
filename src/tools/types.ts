@@ -6,6 +6,11 @@ export interface ToolContext {
   maxOutputChars?: number
 }
 
+export interface ToolOutput {
+  content: string
+  meta?: Record<string, unknown>
+}
+
 export interface ToolDefinition<I = unknown> {
   name: string
   description: string
@@ -15,7 +20,7 @@ export interface ToolDefinition<I = unknown> {
   supportsParallel?: boolean
   timeoutMs?: number
   maxOutputChars?: number
-  execute(input: I, context: ToolContext): Promise<string>
+  execute(input: I, context: ToolContext): Promise<string | ToolOutput>
 }
 
 export interface ToolExecutionResult {

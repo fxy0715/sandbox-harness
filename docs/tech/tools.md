@@ -1,6 +1,6 @@
 # 技术设计：tools
 
-> - 状态：实现中（M1 只读工具已实现，M2 写操作与 M4 MCP / 网络工具待实现）
+> - 状态：实现中（M1 只读工具、M2 写工具 / 编辑 / Shell 已实现，M4 MCP 与网络工具待实现）
 > - 代码位置：`src/tools/`
 > - 上级文档：[架构设计](../architecture.md) · [需求文档](../requirements.md)
 
@@ -14,7 +14,14 @@
 - 输出默认上限 `20000` 字符；超出时截断并追加 `...[truncated]` 标记，结果 `truncated: true`。
 - 内置只读工具：`read_file`（带行号）、`glob`（支持 `**/*` 等模式，忽略 `.git`、`node_modules`、`dist`、`out`、`coverage`）、`grep`（正则逐行搜索，最多 500 条匹配）。
 - 工具路径通过 `resolveWorkspacePath` 校验，逃逸时返回 `PATH_OUTSIDE_WORKSPACE`。
-- 写工具、审批、MCP 工具与网络工具尚未实现。
+- M1 只包含只读工具；写工具与审批在 M2 实现（见下），MCP 与网络工具待 M4。
+
+### 当前实现（M2）
+
+- `write_file`：在 workspace 内创建或覆盖文件并自动创建父目录；写入路径经 `resolveWorkspaceWritePath` 校验（含最近已存在祖先的 `realpath`）。
+- `edit_file`：精确文本替换；目标缺失返回 `EDIT_TARGET_NOT_FOUND`，多处匹配且未设 `replaceAll` 返回 `EDIT_TARGET_NOT_UNIQUE`。
+- `run_shell`：Windows 默认 `powershell.exe -NoLogo -NoProfile -NonInteractive -Command`，POSIX 使用 `/bin/sh -c`；默认超时 30000ms；超时或 `AbortSignal` 终止整个进程树（Windows `taskkill /T /F`，POSIX 进程组 SIGTERM）；子进程仅继承环境变量白名单（不传递 API Key 等凭据）；返回 `meta.exitCode` / `signal`，非零退出返回 `SHELL_EXIT_NONZERO`。
+- 工具结果可带 `meta`；错误保留结构化 `code` 与可选 `meta`（如退出码）；写工具与 Shell 的审批由 [core.md](./core.md) 的策略与审批处理器负责。
 
 ## 2. 工具定义
 

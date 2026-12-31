@@ -13,13 +13,19 @@
 
 ## 当前状态
 
-项目处于 **M0、M1 已完成，M2 待开始** 阶段，并已先行搭建 Electron 桌面端架构脚手架；需求与架构文档为 Draft v0.1，待评审：
+项目处于 **M0、M1、M2 已完成，M3 进行中** 阶段；需求与架构文档为 Draft v0.1，待评审：
 
 - 已建立需求、架构、模块技术文档与 AI 导航
 - 已落地 pnpm + TypeScript + Vitest 单包脚手架、文档校验脚本与 CI 配置
 - 已落地 Electron 桌面端脚手架：`src/desktop/`（main / preload / renderer / shared）、electron-vite 构建与安全默认值
 - 已实现 M1 最小核心循环：领域 / 事件模型、内存与 JSONL 事件日志、fake LLM adapter、只读工具（`read_file` / `glob` / `grep`）、Agent Loop 与最小 CLI
-- 桌面端当前仅为占位界面；真实模型、写操作、持久化与 Web UI 按 M2+ 推进
+- 已实现 M2：OpenAI-compatible SSE 适配器、`write_file` / `edit_file` / `run_shell`、权限策略与 CLI y/N 审批、usage 统计与脱敏 JSON 日志
+- 已落地桌面端对话界面：会话列表、流式消息、本地 MySQL 会话 / 消息 / 事件存储（`sandbox_harness` 库）
+- 桌面端输入框底部工具栏提供模型下拉切换，右下角为向上箭头发送按钮；所选模型按会话持久化到 MySQL
+- 桌面端支持工作区管理：目录选择添加、下拉切换、重命名、删除（不删除本地文件），会话按工作区隔离并持久化到 MySQL
+- 聊天界面已做视觉优化：深色主题、头像气泡、Markdown 渲染（标题/列表/表格/代码块）、空状态提示词与更清晰的工作区/会话侧栏
+- 已配置 electron-builder 打包（Windows NSIS / macOS dmg / Linux AppImage）与 electron-updater 自动更新骨架（打包模式启动时检查 GitHub Releases）
+- M3 其余部分（JSONL 恢复、HTTP/SSE、Web UI）继续推进
 - 后续实现按[需求文档](./docs/requirements.md)中的里程碑推进，并同步更新文档
 
 ## 开发
@@ -33,9 +39,15 @@ pnpm docs:check  # 仅校验文档链接与模块映射
 pnpm test:watch  # 监听模式跑测试
 pnpm build       # 构建核心到 dist/ 与桌面端到 out/
 pnpm dev -- run --model fake "检查工作区"  # M1 最小 CLI（fake 模型多轮工具调用）
-pnpm dev:desktop    # 启动 Electron 桌面端开发模式
+$env:SANDBOX_HARNESS_API_KEY = "<key>"; pnpm dev -- run --model <model> --policy workspaceWrite "任务"  # M2 真实模型（可选 SANDBOX_HARNESS_BASE_URL）
+$env:ONEROUTER_CMAIOT_API_KEY = "<key>"; pnpm dev -- run --model Auto "任务"  # 使用 cmaiot（默认 Base URL https://onerouter.cmaiot.cn/v1）
+$env:SANDBOX_HARNESS_PROVIDER = "workbuddy"; $env:ONEROUTER_CMAIOT_API_KEY = "<key>"; pnpm dev -- run --model Auto "任务"  # 复用 WorkBuddy 的模型列表/地址；密钥需 env 提供
+$env:SANDBOX_HARNESS_MYSQL_USER = "root"; $env:SANDBOX_HARNESS_MYSQL_PASSWORD = "<password>"; pnpm db:init  # 创建 MySQL 库与表
+pnpm dev:desktop    # 启动 Electron 桌面端开发模式（renderer HMR；main/preload 变更自动重建并重启 Electron）
 pnpm build:desktop  # 仅构建桌面端到 out/
 pnpm start:desktop  # 预览桌面端生产构建
+pnpm pack:desktop   # 生成未安装的打包目录 release/win-unpacked/
+pnpm dist:desktop   # 生成 Windows NSIS 安装包与 latest.yml（release/）
 ```
 
 命令以 `package.json` 的 scripts 为准。
@@ -52,9 +64,13 @@ pnpm start:desktop  # 预览桌面端生产构建
 ├── docs/
 │   ├── requirements.md  # 需求与里程碑验收
 │   ├── architecture.md  # 架构设计总览
-│   └── tech/            # 六个核心模块、CLI 与桌面端的技术设计
+│   ├── tech/            # 六个核心模块、CLI 与桌面端的技术设计
+│   └── adr/             # 架构决策记录（如 MySQL 会话存储）
+├── db/
+│   └── mysql-schema.sql # MySQL 会话 / 事件 / 消息表
 ├── scripts/
-│   └── check-docs.mjs   # 文档链接与模块映射校验
+│   ├── check-docs.mjs   # 文档链接与模块映射校验
+│   └── init-mysql.mjs   # 创建 sandbox_harness 库与表（pnpm db:init）
 ├── src/                 # 单包源码
 │   ├── desktop/         # Electron main / preload / React renderer / shared IPC 契约
 │   └── ...              # 核心模块与 CLI 入口占位
@@ -77,8 +93,8 @@ pnpm start:desktop  # 预览桌面端生产构建
 
 - [x] M0 文档与仓库骨架
 - [x] M1 最小核心循环（CLI + mock 模型）
-- [ ] M2 真实模型与首批写操作
-- [ ] M3 持久化与 Web UI
+- [x] M2 真实模型与首批写操作
+- [ ] M3 持久化与 Web UI（桌面对话与 MySQL 会话记录已落地）
 - [ ] M4 上下文与扩展
 - [ ] M5 增强与隔离
 - [ ] M6 桌面端（Electron）

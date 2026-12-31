@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import type { ToolCall } from '../core/types.js'
 import type { LlmToolSchema } from '../llm/types.js'
-import type { ToolContext, ToolDefinition, ToolExecutionResult } from './types.js'
+import type { ToolContext, ToolDefinition, ToolExecutionResult, ToolOutput } from './types.js'
 
 export const DEFAULT_MAX_OUTPUT_CHARS = 20000
 
@@ -60,11 +60,13 @@ export class ToolRegistry {
     }
 
     try {
-      const output = await definition.execute(parsed.data, context)
+      const raw = await definition.execute(parsed.data, context)
+      const output = typeof raw === 'string' ? raw : raw.content
+      const meta = typeof raw === 'string' ? undefined : raw.meta
       const maxChars =
         context.maxOutputChars ?? definition.maxOutputChars ?? DEFAULT_MAX_OUTPUT_CHARS
       const { content, truncated } = truncateOutput(output, maxChars)
-      return { content, isError: false, truncated }
+      return { content, isError: false, truncated, ...(meta !== undefined ? { meta } : {}) }
     } catch (error) {
       const code =
         typeof error === 'object' &&
@@ -74,15 +76,27 @@ export class ToolRegistry {
           ? (error as { code: string }).code
           : 'TOOL_EXECUTION_ERROR'
       const message = error instanceof Error ? error.message : String(error)
-      return errorResult(code, message)
+      const meta =
+        typeof error === 'object' &&
+        error !== null &&
+        'meta' in error &&
+        typeof (error as { meta?: unknown }).meta === 'object'
+          ? (error as { meta: Record<string, unknown> }).meta
+          : undefined
+      return errorResult(code, message, meta)
     }
   }
 }
 
-function errorResult(code: string, message: string): ToolExecutionResult {
+function errorResult(
+  code: string,
+  message: string,
+  meta?: Record<string, unknown>,
+): ToolExecutionResult {
   return {
     content: JSON.stringify({ code, message }),
     isError: true,
     truncated: false,
+    ...(meta !== undefined ? { meta } : {}),
   }
 }

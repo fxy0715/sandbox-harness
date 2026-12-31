@@ -4,8 +4,13 @@ import { buildInitialMessages } from '../prompt/index.js'
 import type { LlmAdapter, LlmChatRequest, LlmMessage } from '../llm/types.js'
 import type { ToolRegistry } from '../tools/registry.js'
 import { HarnessError, isAbortError, toRunErrorInfo } from './errors.js'
+import { summarizeValue, type Logger } from './logger.js'
+import { decideToolPermission, type PermissionPolicy } from './policy.js'
 import type { EventStore } from './ports.js'
 import type {
+  ApprovalDecision,
+  ApprovalRequestedPayload,
+  ApprovalResolvedPayload,
   EventType,
   HarnessEvent,
   Message,
@@ -18,11 +23,26 @@ import type {
   RunFailedPayload,
   RunStartedPayload,
   Session,
+  TokenUsage,
   ToolCall,
   ToolCompletedPayload,
   ToolResult,
   ToolStartedPayload,
 } from './types.js'
+
+export interface ApprovalRequest {
+  runId: string
+  call: ToolCall
+  toolName: string
+  toolDescription: string
+  argsSummary: string
+  reason: string
+}
+
+export type ApprovalHandler = (
+  request: ApprovalRequest,
+  signal?: AbortSignal,
+) => Promise<ApprovalDecision> | ApprovalDecision
 
 export interface AgentLoopOptions {
   llm: LlmAdapter
@@ -30,6 +50,10 @@ export interface AgentLoopOptions {
   events: EventStore
   maxTurns?: number
   systemPrompt?: string
+  policy?: PermissionPolicy
+  approvalHandler?: ApprovalHandler
+  logger?: Logger
+  onEvent?: (event: HarnessEvent) => void
   idFactory?: () => string
   now?: () => string
 }
@@ -39,21 +63,26 @@ export interface AgentRunInput {
   prompt: string
   model?: string
   signal?: AbortSignal
+  history?: LlmMessage[]
 }
 
 export interface AgentRunResult {
   run: Run
   finalMessage?: Message
   error?: RunErrorInfo
+  usage: TokenUsage
+  conversation: LlmMessage[]
 }
 
 export class AgentLoop {
   private readonly maxTurns: number
+  private readonly policy: PermissionPolicy
   private readonly idFactory: () => string
   private readonly now: () => string
 
   constructor(private readonly options: AgentLoopOptions) {
     this.maxTurns = options.maxTurns ?? 20
+    this.policy = options.policy ?? 'workspaceWrite'
     this.idFactory = options.idFactory ?? randomUUID
     this.now = options.now ?? (() => new Date().toISOString())
   }
@@ -68,8 +97,8 @@ export class AgentLoop {
       startedAt: this.now(),
     }
 
-    const append = (type: EventType, payload: unknown): Promise<HarnessEvent> =>
-      this.options.events.append({
+    const append = async (type: EventType, payload: unknown): Promise<HarnessEvent> => {
+      const stored = await this.options.events.append({
         id: this.idFactory(),
         sessionId: session.id,
         runId: run.id,
@@ -78,6 +107,12 @@ export class AgentLoop {
         payload,
         createdAt: this.now(),
       })
+      this.options.onEvent?.(stored)
+      return stored
+    }
+
+    let totalUsage: TokenUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 }
+    let conversation: LlmMessage[] = []
 
     try {
       const runStarted: RunStartedPayload = { run, input: prompt }
@@ -92,9 +127,10 @@ export class AgentLoop {
       }
       await append('message.appended', userMessage)
 
-      const conversation: LlmMessage[] = buildInitialMessages({
+      conversation = buildInitialMessages({
         prompt,
         ...(this.options.systemPrompt !== undefined ? { systemPrompt: this.options.systemPrompt } : {}),
+        history: input.history ?? [],
       })
 
       for (let turn = 0; turn < this.maxTurns; turn++) {
@@ -115,12 +151,20 @@ export class AgentLoop {
           })
         } catch (error) {
           if (signal?.aborted || isAbortError(error)) {
-            return await this.cancel(run, 'Aborted by signal', append)
+            return await this.cancel(run, 'Aborted by signal', append, totalUsage, conversation)
           }
           throw error
         } finally {
           await Promise.allSettled(pendingDeltas)
         }
+
+        totalUsage = addUsage(totalUsage, modelTurn.usage)
+        this.options.logger?.info('model.completed', {
+          runId: run.id,
+          turn: turn + 1,
+          finishReason: modelTurn.finishReason,
+          usage: modelTurn.usage,
+        })
 
         const toolCalls: ToolCall[] = modelTurn.toolCalls.map((call) => ({
           ...call,
@@ -163,15 +207,108 @@ export class AgentLoop {
             usage: modelTurn.usage,
           }
           await append('run.completed', runCompleted)
+          this.options.logger?.info('run.completed', {
+            runId: run.id,
+            status: 'completed',
+            usage: totalUsage,
+          })
           return {
             run: { ...run, status: 'completed', endedAt: this.now() },
             finalMessage: assistantMessage,
+            usage: totalUsage,
+            conversation: [...conversation],
           }
         }
 
         for (const call of toolCalls) {
           throwIfAborted(signal)
           await append('tool.requested', call)
+
+          const definition = this.options.tools.get(call.name)
+          if (definition) {
+            const decision = decideToolPermission(definition, this.policy)
+
+            if (decision.type === 'deny') {
+              this.options.logger?.info('tool.denied', {
+                runId: run.id,
+                tool: call.name,
+                reason: 'policy',
+              })
+              await this.recordToolResult(
+                call,
+                run.id,
+                errorContent('PERMISSION_DENIED', decision.reason),
+                true,
+                false,
+                0,
+                undefined,
+                append,
+                conversation,
+              )
+              continue
+            }
+
+            if (decision.type === 'ask') {
+              const argsSummary = summarizeValue(call.arguments)
+              const requested: ApprovalRequestedPayload = {
+                callId: call.id,
+                toolName: call.name,
+                argsSummary,
+                reason: decision.reason,
+              }
+              await append('approval.requested', requested)
+
+              let approval: ApprovalDecision = 'deny'
+              if (this.options.approvalHandler) {
+                try {
+                  approval = await this.options.approvalHandler(
+                    {
+                      runId: run.id,
+                      call,
+                      toolName: call.name,
+                      toolDescription: definition.description,
+                      argsSummary,
+                      reason: decision.reason,
+                    },
+                    signal,
+                  )
+                } catch (error) {
+                  if (signal?.aborted || isAbortError(error)) throw error
+                  approval = 'deny'
+                }
+              }
+
+              const resolved: ApprovalResolvedPayload = {
+                callId: call.id,
+                decision: approval,
+                ...(approval === 'deny' ? { reason: 'User denied the tool call' } : {}),
+                decidedAt: this.now(),
+              }
+              await append('approval.resolved', resolved)
+              this.options.logger?.info('approval.resolved', {
+                runId: run.id,
+                tool: call.name,
+                decision: approval,
+              })
+
+              if (approval === 'deny') {
+                const denied = 'User denied the tool call'
+                await this.recordToolResult(
+                  call,
+                  run.id,
+                  errorContent('USER_DENIED', denied),
+                  true,
+                  false,
+                  0,
+                  undefined,
+                  append,
+                  conversation,
+                )
+                continue
+              }
+            }
+          }
+
           const toolStarted: ToolStartedPayload = { callId: call.id, startedAt: this.now() }
           await append('tool.started', toolStarted)
 
@@ -181,36 +318,24 @@ export class AgentLoop {
             ...(signal ? { signal } : {}),
           })
           const durationMs = Date.now() - startedAt
-          const result: ToolResult = {
-            callId: call.id,
-            content: execution.content,
+          await this.recordToolResult(
+            call,
+            run.id,
+            execution.content,
+            execution.isError,
+            execution.truncated,
+            durationMs,
+            execution.meta,
+            append,
+            conversation,
+          )
+          this.options.logger?.info('tool.completed', {
+            runId: run.id,
+            tool: call.name,
+            durationMs,
             isError: execution.isError,
             truncated: execution.truncated,
-          }
-          const toolCompleted: ToolCompletedPayload = {
-            result,
-            durationMs,
-            ...(execution.meta !== undefined ? { meta: execution.meta } : {}),
-          }
-          await append('tool.completed', toolCompleted)
-
-          const toolMessage: Message = {
-            id: this.idFactory(),
-            runId: run.id,
-            role: 'tool',
-            content: [{ type: 'tool_result', callId: call.id }],
-            createdAt: this.now(),
-            meta: {
-              toolCallId: call.id,
-              isError: execution.isError,
-              truncated: execution.truncated,
-            },
-          }
-          await append('message.appended', toolMessage)
-          conversation.push({
-            role: 'tool',
-            content: execution.content,
-            toolCallId: call.id,
+            ...(execution.meta?.['exitCode'] !== undefined ? { exitCode: execution.meta['exitCode'] } : {}),
           })
         }
       }
@@ -222,35 +347,85 @@ export class AgentLoop {
       }
       const failure: RunFailedPayload = { error: maxTurnsError }
       await append('run.failed', failure)
+      this.options.logger?.error('run.failed', { runId: run.id, code: maxTurnsError.code })
       return {
         run: { ...run, status: 'failed', endedAt: this.now() },
         error: maxTurnsError,
+        usage: totalUsage,
+        conversation: [...conversation],
       }
     } catch (error) {
       if (signal?.aborted || isAbortError(error) || (error instanceof HarnessError && error.code === 'RUN_CANCELLED')) {
-        return await this.cancel(run, 'Aborted by signal', append)
+        return await this.cancel(run, 'Aborted by signal', append, totalUsage, conversation)
       }
 
       const errorInfo = toRunErrorInfo(error)
       const failure: RunFailedPayload = { error: errorInfo }
       await append('run.failed', failure)
+      this.options.logger?.error('run.failed', { runId: run.id, code: errorInfo.code })
       return {
         run: { ...run, status: 'failed', endedAt: this.now() },
         error: errorInfo,
+        usage: totalUsage,
+        conversation: [...conversation],
       }
     }
+  }
+
+  private async recordToolResult(
+    call: ToolCall,
+    runId: string,
+    content: string,
+    isError: boolean,
+    truncated: boolean,
+    durationMs: number,
+    meta: Record<string, unknown> | undefined,
+    append: (type: EventType, payload: unknown) => Promise<HarnessEvent>,
+    conversation: LlmMessage[],
+  ): Promise<void> {
+    const result: ToolResult = { callId: call.id, content, isError, truncated }
+    const toolCompleted: ToolCompletedPayload = {
+      result,
+      durationMs,
+      ...(meta !== undefined ? { meta } : {}),
+    }
+    await append('tool.completed', toolCompleted)
+
+    const toolMessage: Message = {
+      id: this.idFactory(),
+      runId,
+      role: 'tool',
+      content: [{ type: 'tool_result', callId: call.id }],
+      createdAt: this.now(),
+      meta: {
+        toolCallId: call.id,
+        isError,
+        truncated,
+      },
+    }
+    await append('message.appended', toolMessage)
+    conversation.push({
+      role: 'tool',
+      content,
+      toolCallId: call.id,
+    })
   }
 
   private async cancel(
     run: Run,
     reason: string,
     append: (type: EventType, payload: unknown) => Promise<HarnessEvent>,
+    usage: TokenUsage,
+    conversation: LlmMessage[],
   ): Promise<AgentRunResult> {
     const payload: RunCancelledPayload = { reason }
     await append('run.cancelled', payload)
+    this.options.logger?.info('run.cancelled', { runId: run.id, status: 'cancelled' })
     return {
       run: { ...run, status: 'cancelled', endedAt: this.now() },
       error: { code: 'RUN_CANCELLED', message: reason, retryable: false },
+      usage,
+      conversation: [...conversation],
     }
   }
 }
@@ -259,4 +434,16 @@ function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
     throw new HarnessError('RUN_CANCELLED', 'Run cancelled')
   }
+}
+
+function addUsage(left: TokenUsage, right: TokenUsage): TokenUsage {
+  return {
+    inputTokens: left.inputTokens + right.inputTokens,
+    outputTokens: left.outputTokens + right.outputTokens,
+    totalTokens: left.totalTokens + right.totalTokens,
+  }
+}
+
+function errorContent(code: string, message: string): string {
+  return JSON.stringify({ code, message })
 }

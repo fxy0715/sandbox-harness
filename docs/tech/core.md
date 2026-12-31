@@ -1,6 +1,6 @@
 # 技术设计：core
 
-> - 状态：实现中（M1 核心循环已实现，权限策略 / 审批待 M2）
+> - 状态：实现中（M1 核心循环、M2 权限策略 / 审批 / 日志已实现）
 > - 代码位置：`src/core/`
 > - 上级文档：[架构设计](../architecture.md) · [需求文档](../requirements.md)
 
@@ -21,7 +21,12 @@
 - 工具按模型返回顺序串行执行；工具失败或参数/路径错误作为 `isError` 结果回填模型，不终止 Run。
 - `AbortSignal` 已中止时写入 `run.cancelled` 并返回 `RUN_CANCELLED`；达到最大轮数写入 `run.failed`（`MAX_TURNS_EXCEEDED`）。
 
-权限等级判定与审批流程在 M2 实现；M1 只注册只读工具并由 Agent Loop 直接执行。
+### 当前实现（M2）
+
+- `src/core/policy.ts`：`readOnly` 策略拒绝非只读工具（`PERMISSION_DENIED`）；`workspaceWrite` 策略对写工具与 Shell 返回 `ask`。
+- 审批流程：`tool.requested` 后按策略判定；`ask` 时写入 `approval.requested`、调用 `ApprovalHandler`、写入 `approval.resolved`；批准后继续执行，拒绝（含未配置 handler）以 `USER_DENIED` 错误结果回填模型且不执行工具；`workspaceWrite` 之外的策略拒绝以 `PERMISSION_DENIED` 回填。
+- `src/core/logger.ts`：JSON 行日志，按键名（API Key / Authorization / password / secret / access token 等）与字符串模式（`Bearer ...`、`sk-...`）脱敏；Agent Loop 记录 `model.completed`（usage）、`tool.completed`（耗时、isError、truncated、exitCode）与 `run.*`。
+- `AgentRunResult` 增加聚合 `usage` 与 `conversation`；`AgentRunInput.history` 支持交互式多轮上下文；`onEvent` 钩子供 CLI / UI 渲染事件。
 
 ## 2. Agent Loop
 
