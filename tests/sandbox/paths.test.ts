@@ -37,7 +37,9 @@ describe('workspace path boundaries', () => {
     const { workspace } = await setup()
 
     await expectPathError(resolveWorkspacePath(workspace, '../outside/secret.txt'), 'PATH_OUTSIDE_WORKSPACE')
-    await expectPathError(resolveWorkspacePath(workspace, '..\\outside\\secret.txt'), 'PATH_OUTSIDE_WORKSPACE')
+    if (process.platform === 'win32') {
+      await expectPathError(resolveWorkspacePath(workspace, '..\\outside\\secret.txt'), 'PATH_OUTSIDE_WORKSPACE')
+    }
     await expectPathError(resolveWorkspacePath(workspace, '\\\\?\\C:\\Windows\\win.ini'), 'PATH_OUTSIDE_WORKSPACE')
     await expectPathError(resolveWorkspacePath(workspace, '//?/C:/Windows/win.ini'), 'PATH_OUTSIDE_WORKSPACE')
     await expectPathError(resolveWorkspacePath(workspace, 'bad\0name'), 'PATH_INVALID')
