@@ -3,6 +3,8 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
 import type {
+  DesktopApproval,
+  DesktopTool,
   DesktopChatEvent,
   DesktopChatMessage,
   DesktopChatSession,
@@ -10,6 +12,25 @@ import type {
   DesktopWorkspace,
 } from '../../shared/ipc.js'
 import { ModelSelect } from './components/ModelSelect.js'
+
+const toolLabels = {
+  pending: '准备中', waiting: '等待审批', running: '执行中', denied: '已拒绝',
+  failed: '失败', completed: '已完成', interrupted: '未收到结果',
+}
+
+function ToolCard({ tool }: { tool: DesktopTool }) {
+  return (
+    <details className="tool-card" data-state={tool.state}>
+      <summary>
+        <strong>{tool.name}</strong> · <span>{toolLabels[tool.state]}</span>
+        {tool.durationMs !== undefined && tool.state !== 'denied' && ` · ${tool.durationMs} ms`}
+        {tool.truncated && ' · 输出已截断'}
+      </summary>
+      <pre>{tool.args}</pre>
+      {tool.output && <pre>{tool.output}</pre>}
+    </details>
+  )
+}
 
 function messageText(message: DesktopChatMessage): string {
   return message.content
@@ -43,7 +64,13 @@ export function App() {
   const [sending, setSending] = useState(false)
   const [streamText, setStreamText] = useState('')
   const [thinking, setThinking] = useState('')
-  const [toolStatus, setToolStatus] = useState('')
+  const [tools, setTools] = useState<DesktopTool[]>([])
+  const [approval, setApproval] = useState<DesktopApproval | null>(null)
+  const progressRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    progressRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [tools, approval])
   const [error, setError] = useState<string | null>(null)
   const [editingWorkspace, setEditingWorkspace] = useState(false)
   const [workspaceName, setWorkspaceName] = useState('')
@@ -65,12 +92,10 @@ export function App() {
         setStreamText((previous) => previous + event.text)
       } else if (event.type === 'reasoning_delta') {
         setThinking((previous) => previous + event.text)
-      } else if (event.type === 'tool_started') {
-        setToolStatus(`调用工具：${event.toolName}…`)
-      } else if (event.type === 'tool_completed') {
-        setToolStatus(
-          `工具 ${event.toolName} ${event.isError ? '失败' : '完成'}（${event.durationMs}ms）`,
-        )
+      } else if (event.type === 'tool_update') {
+        setTools((previous) => [...previous.filter((tool) => tool.id !== event.tool.id), event.tool])
+      } else if (event.type === 'approval') {
+        setApproval(event.request)
       }
     })
 
@@ -166,7 +191,7 @@ export function App() {
     ? [{ id: activeSession.defaultModel, label: activeSession.defaultModel }, ...models]
     : models
   const visibleMessages = messages.filter((message) => {
-    if (message.role === 'user') return true
+    if (message.role === 'user' || message.tool) return true
     return message.role === 'assistant' && messageText(message).length > 0
   })
 
@@ -252,6 +277,12 @@ export function App() {
     }
   }
 
+  const decide = (decision: 'allow_once' | 'deny'): void => {
+    if (!approval) return
+    void window.desktop.decideApproval(approval.id, decision)
+      .catch((reason: unknown) => setError(formatError(reason)))
+  }
+
   const sendMessage = async (): Promise<void> => {
     const prompt = input.trim()
     if (!prompt || sending) return
@@ -261,7 +292,7 @@ export function App() {
     setInput('')
     setStreamText('')
     setThinking('')
-    setToolStatus('')
+    setTools([])
 
     let sessionId = activeSessionId
     try {
@@ -289,6 +320,7 @@ export function App() {
       ])
 
       const updated = await window.desktop.sendMessage(sessionId, prompt)
+      setTools([])
       setMessages(updated)
       setSessions(await window.desktop.listSessions(activeWorkspaceId ?? undefined))
     } catch (reason) {
@@ -301,10 +333,11 @@ export function App() {
         }
       }
     } finally {
+      setApproval(null)
       setSending(false)
       setStreamText('')
       setThinking('')
-      setToolStatus('')
+      setTools([])
     }
   }
 
@@ -470,6 +503,9 @@ export function App() {
             </div>
           ) : (
             visibleMessages.map((message) => {
+              if (message.tool) return (
+                <div className="message tool-history" key={message.id}><ToolCard tool={message.tool} /></div>
+              )
               const text = messageText(message)
               const thought = messageThinking(message)
               const isUser = message.role === 'user'
@@ -518,13 +554,16 @@ export function App() {
                     <pre>{thinking}</pre>
                   </details>
                 )}
-                {toolStatus && <div className="tool-status">{toolStatus}</div>}
+                {tools.map((tool) => <ToolCard key={tool.id} tool={tool} />)}
+                <div ref={progressRef} />
                 {streamText ? (
                   <div className="bubble markdown">
                     <Markdown remarkPlugins={[remarkGfm]}>{streamText}</Markdown>
                   </div>
                 ) : (
-                  <div className="bubble muted">正在思考…</div>
+                  !approval && <div className="bubble muted">
+                    {tools.at(-1)?.state === 'running' ? '正在执行工具…' : '正在思考…'}
+                  </div>
                 )}
               </div>
             </article>
@@ -538,7 +577,20 @@ export function App() {
             void sendMessage()
           }}
         >
-          <div className="composer-box">
+          {approval && (
+            <section className="approval-panel" aria-label="工具审批" role="region">
+              <strong>请求执行 {approval.name}</strong>
+              <div>工作区 · {approval.workspace}</div>
+              {approval.name === 'run_shell' && <b>此命令以当前用户权限运行，可能影响工作区外的文件或访问网络。</b>}
+              <pre dir="ltr">{approval.args}</pre>
+              <footer>
+                <span>5 分钟未处理将自动拒绝</span>
+                <button type="button" onClick={() => decide('deny')}>拒绝</button>
+                <button type="button" onClick={() => decide('allow_once')}>允许一次</button>
+              </footer>
+            </section>
+          )}
+          <div className="composer-box" hidden={!!approval}>
             <textarea
               value={input}
               onChange={(event) => setInput(event.target.value)}

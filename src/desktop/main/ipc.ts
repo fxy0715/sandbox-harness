@@ -1,19 +1,13 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 
-import { DESKTOP_CHANNELS, type DesktopAppInfo } from '../shared/ipc.js'
+import { DESKTOP_CHANNELS, type DesktopAppInfo, type DesktopChatEvent } from '../shared/ipc.js'
 import { createAppInfo } from './app-info.js'
+import { ApprovalGate } from './tool-progress.js'
 import { DesktopChatService } from './chat.js'
 
 export function registerIpcHandlers(): void {
-  const chatService = new DesktopChatService({
-    onEvent: (event) => {
-      for (const window of BrowserWindow.getAllWindows()) {
-        if (!window.isDestroyed()) {
-          window.webContents.send(DESKTOP_CHANNELS.chatEvent, event)
-        }
-      }
-    },
-  })
+  const chatService = new DesktopChatService()
+  const gates = new Map<Electron.WebContents, ApprovalGate>()
 
   ipcMain.handle(DESKTOP_CHANNELS.getAppInfo, (): DesktopAppInfo =>
     createAppInfo({
@@ -77,12 +71,42 @@ export function registerIpcHandlers(): void {
   )
   ipcMain.handle(
     DESKTOP_CHANNELS.chatSendMessage,
-    (_event, payload: { sessionId?: unknown; prompt?: unknown }) =>
-      chatService.sendMessage(
-        requireString(payload?.sessionId, 'sessionId'),
-        requireString(payload?.prompt, 'prompt'),
-      ),
+    async (event, payload: { sessionId?: unknown; prompt?: unknown }) => {
+      const { sender } = event
+      if (!BrowserWindow.fromWebContents(sender) || !event.senderFrame || event.senderFrame !== sender.mainFrame) {
+        throw new Error('无效的请求来源')
+      }
+      if (gates.has(sender)) throw new Error('当前窗口已有运行中的任务')
+      const sessionId = requireString(payload?.sessionId, 'sessionId')
+      const prompt = requireString(payload?.prompt, 'prompt')
+      const controller = new AbortController()
+      const send = (data: DesktopChatEvent): void => {
+        if (!controller.signal.aborted && !sender.isDestroyed()) sender.send(DESKTOP_CHANNELS.chatEvent, data)
+      }
+      const gate = new ApprovalGate((request) => send({ type: 'approval', sessionId, request }))
+      gates.set(sender, gate)
+      const stop = (): void => {
+        controller.abort()
+        gate.deny()
+      }
+      sender.once('destroyed', stop)
+      sender.once('did-start-loading', stop)
+      sender.once('render-process-gone', stop)
+      try {
+        return await chatService.sendMessage(sessionId, prompt, gate, send, controller.signal)
+      } finally {
+        gates.delete(sender)
+        sender.removeListener('destroyed', stop)
+        sender.removeListener('did-start-loading', stop)
+        sender.removeListener('render-process-gone', stop)
+      }
+    },
   )
+  ipcMain.handle(DESKTOP_CHANNELS.decideApproval, (event, payload: { id?: unknown; decision?: unknown }) => {
+    const gate = gates.get(event.sender)
+    if (!gate || !event.senderFrame || event.senderFrame !== event.sender.mainFrame) throw new Error('审批已失效')
+    gate.decide(payload?.id, payload?.decision)
+  })
 
   app.on('before-quit', () => {
     void chatService.close()

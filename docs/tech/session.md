@@ -19,7 +19,7 @@
 
 ### 当前实现（MySQL 会话存储，桌面端）
 
-- `src/session/mysql.ts`：`MySqlEventStore` 实现 `EventStore`；按会话以事务追加 `events`，同时维护 `sessions` 与 `messages` 投影；`read()` 按 `seq` 返回事件供重放，`listSessions()` / `getSession()` / `listMessages()` 供桌面端查询；`deleteSession()` 级联清理。
+- `src/session/mysql.ts`：`MySqlEventStore` 实现 `EventStore`；按会话以事务追加 `events`，同时维护 `sessions` 与 `messages` 投影；`read()` 按 `seq` 返回事件供重放，传入 `toolsOnly=true` 时只查询工具及审批事件以生成历史卡片，`listSessions()` / `getSession()` / `listMessages()` 供桌面端查询；`deleteSession()` 级联清理。
 - MySQL 连接默认带 `ssl: { rejectUnauthorized: false }`：`caching_sha2_password` 在服务端凭据缓存未热时需要 TLS 或 RSA 公钥交换，本地 MySQL 8 自带自签证书，走 TLS 可避免 `Server requested authentication using caching_sha2_password` 错误。
 - `db/mysql-schema.sql` 定义 `workspaces`、`sessions`、`events`、`messages` 四张表（InnoDB、utf8mb4）；`sessions.workspace_id` 关联 `workspaces.id`，旧库由 `pnpm db:init` 自动补列、建索引并按 `workspace_root` 回填默认工作区。
 - `MySqlEventStore` 提供 `listWorkspaces` / `getWorkspace` / `findWorkspaceByRoot` / `createWorkspace` / `renameWorkspace` / `deleteWorkspace` 与 `listSessionsByWorkspace`；删除工作区在同一事务内级联删除其会话、消息与事件，不删除磁盘文件。

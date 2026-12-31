@@ -22,6 +22,7 @@ The project is in the **M0, M1, and M2 complete, M3 in progress** stage. The req
 - The Electron desktop scaffold is in place: `src/desktop/` (`main` / `preload` / `renderer` / `shared`), electron-vite build, and secure defaults
 - The M1 minimal core loop is implemented: domain/event model, in-memory and JSONL event logs, fake LLM adapter, read-only tools (`read_file` / `glob` / `grep`), Agent Loop, and a minimal CLI
 - M2 is implemented: OpenAI-compatible SSE adapter, `write_file` / `edit_file` / `run_shell`, permission policy with CLI y/N approval, usage accounting, and redacted JSON logging
+- Desktop runs read-only tools automatically. Review the workspace and arguments before allowing a file write, edit, or shell command once. Requests expire after five minutes. Shell commands can affect resources outside the workspace. Expand tool cards for argument summaries, timing, and output previews.
 - The Electron desktop chat is implemented: session list, streaming messages, and local MySQL storage for sessions / messages / events (`sandbox_harness` database)
 - The desktop composer toolbar includes a model dropdown and an up-arrow send button at the bottom right; the selected model is persisted per session in MySQL
 - The desktop app supports workspace management: add via folder picker, switch, rename, and delete (without deleting local files); sessions are isolated per workspace and persisted in MySQL
@@ -66,7 +67,7 @@ git push origin v0.1.0
 
 Optional Windows code signing: set the `CSC_LINK` and `CSC_KEY_PASSWORD` environment variables (.pfx certificate); builds and the Release workflow sign automatically. Unsigned updates can be detected and downloaded, but the pre-install signature check will fail.
 
-Auto-update for private repositories: set `SANDBOX_HARNESS_GITHUB_TOKEN` (or `GH_TOKEN`) so the desktop app can authenticate update checks; no configuration is needed for public repositories.
+Auto-update: packaged desktop builds check the latest GitHub Release on startup, download the installer, and run it silently on quit. The repository is currently public and needs no token; if it becomes private again, set `SANDBOX_HARNESS_GITHUB_TOKEN` (or `GH_TOKEN`).
 
 ## Repository layout
 

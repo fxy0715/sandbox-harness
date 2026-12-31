@@ -24,6 +24,8 @@ const desktopApi: DesktopApi = {
   listModels: () => ipcRenderer.invoke(DESKTOP_CHANNELS.chatListModels),
   setSessionModel: (sessionId, model) =>
     ipcRenderer.invoke(DESKTOP_CHANNELS.chatSetModel, { sessionId, model }),
+  decideApproval: (id, decision) =>
+    ipcRenderer.invoke(DESKTOP_CHANNELS.decideApproval, { id, decision }),
   onChatEvent: (listener) => {
     const wrapped = (_event: Electron.IpcRendererEvent, payload: Parameters<typeof listener>[0]): void => {
       listener(payload)

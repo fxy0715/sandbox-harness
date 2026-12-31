@@ -8,8 +8,6 @@ import {
   type HarnessEvent,
   type RunFailedPayload,
   type Session,
-  type ToolCall,
-  type ToolCompletedPayload,
 } from '../../core/index.js'
 import {
   createDefaultFakeAdapter,
@@ -22,6 +20,7 @@ import {
 } from '../../llm/index.js'
 import { loadMySqlConfig, MySqlEventStore, type StoredMessage } from '../../session/index.js'
 import { createBuiltInToolRegistry } from '../../tools/index.js'
+import { ToolProjection, toolHistory, type ApprovalGate } from './tool-progress.js'
 import type {
   DesktopChatEvent,
   DesktopChatMessage,
@@ -31,7 +30,6 @@ import type {
 
 export interface DesktopChatServiceOptions {
   env?: NodeJS.ProcessEnv
-  onEvent?: (event: DesktopChatEvent) => void
 }
 
 export class DesktopChatService {
@@ -40,11 +38,9 @@ export class DesktopChatService {
   private readonly sessionService: SessionService
   private readonly tools = createBuiltInToolRegistry()
   private readonly logger = createJsonLogger()
-  private readonly onEvent: ((event: DesktopChatEvent) => void) | undefined
 
   constructor(options: DesktopChatServiceOptions = {}) {
     this.env = options.env ?? process.env
-    this.onEvent = options.onEvent
     this.store = new MySqlEventStore(loadMySqlConfig(this.env))
     this.sessionService = new SessionService(this.store)
   }
@@ -123,7 +119,9 @@ export class DesktopChatService {
 
   async listMessages(sessionId: string): Promise<DesktopChatMessage[]> {
     const messages = await this.store.listMessages(sessionId)
-    return messages.map(toDesktopMessage)
+    const tools = toolHistory(await this.store.read(sessionId, true))
+    const transcript = messages.filter((message) => message.role !== 'tool').map(toDesktopMessage)
+    return [...transcript, ...tools].sort((a, b) => a.seq - b.seq)
   }
 
   listModels(): { id: string; label: string }[] {
@@ -144,7 +142,10 @@ export class DesktopChatService {
     return toDesktopSession(session)
   }
 
-  async sendMessage(sessionId: string, prompt: string): Promise<DesktopChatMessage[]> {
+  async sendMessage(
+    sessionId: string, prompt: string, approvals: ApprovalGate,
+    onEvent: (event: DesktopChatEvent) => void, signal: AbortSignal,
+  ): Promise<DesktopChatMessage[]> {
     const text = prompt.trim()
     if (!text) throw new Error('Message is empty')
 
@@ -153,51 +154,33 @@ export class DesktopChatService {
 
     const model = session.defaultModel || this.modelName()
     const history = await this.buildHistory(sessionId)
-    const toolNames = new Map<string, string>()
+    const progress = new ToolProjection()
     const emit = (event: HarnessEvent): void => {
-      if (!this.onEvent) return
 
       if (event.type === 'model.delta') {
         const delta = event.payload as LlmStreamEvent
         if (delta.type === 'text_delta' && delta.text) {
-          this.onEvent({ type: 'text_delta', sessionId, text: delta.text })
+          onEvent({ type: 'text_delta', sessionId, text: delta.text })
         } else if (delta.type === 'reasoning_delta' && delta.text) {
-          this.onEvent({ type: 'reasoning_delta', sessionId, text: delta.text })
+          onEvent({ type: 'reasoning_delta', sessionId, text: delta.text })
         }
         return
       }
 
-      if (event.type === 'tool.requested') {
-        const call = event.payload as ToolCall
-        toolNames.set(call.id, call.name)
-        this.onEvent({ type: 'tool_started', sessionId, toolName: call.name })
-        return
-      }
-
-      if (event.type === 'tool.completed') {
-        const payload = event.payload as ToolCompletedPayload
-        this.onEvent({
-          type: 'tool_completed',
-          sessionId,
-          toolName: toolNames.get(payload.result.callId) ?? 'tool',
-          isError: payload.result.isError,
-          truncated: payload.result.truncated,
-          durationMs: payload.durationMs,
-        })
-        return
-      }
+      const tool = progress.update(event)
+      if (tool) onEvent({ type: 'tool_update', sessionId, tool: { ...tool } })
 
       if (event.type === 'run.completed') {
-        this.onEvent({ type: 'run_finished', sessionId, status: 'completed' })
+        onEvent({ type: 'run_finished', sessionId, status: 'completed' })
       } else if (event.type === 'run.failed') {
-        this.onEvent({
+        onEvent({
           type: 'run_finished',
           sessionId,
           status: 'failed',
           errorCode: (event.payload as RunFailedPayload).error.code,
         })
       } else if (event.type === 'run.cancelled') {
-        this.onEvent({ type: 'run_finished', sessionId, status: 'cancelled' })
+        onEvent({ type: 'run_finished', sessionId, status: 'cancelled' })
       }
     }
 
@@ -205,11 +188,17 @@ export class DesktopChatService {
       llm: this.createLlm(model),
       tools: this.tools,
       events: this.store,
-      policy: 'readOnly',
+      policy: 'workspaceWrite',
+      systemPrompt: [
+        'You are sandbox-harness, a local-first coding assistant. Stay inside the workspace.',
+        'Inspect before editing. File changes and shell commands require individual user approval.',
+        'Respect denials, do not retry denied actions, and report tool errors honestly.',
+      ].join('\n'),
+      approvalHandler: (request) => signal.aborted ? 'deny' : approvals.ask(session.workspaceRoot, request),
       logger: this.logger,
       onEvent: emit,
     })
-    const result = await loop.run({ session, prompt: text, model, history })
+    const result = await loop.run({ session, prompt: text, model, history, signal })
 
     if (result.run.status !== 'completed') {
       throw new Error(

@@ -159,6 +159,7 @@
 - [x] 自动更新端到端实测（0.0.0 打包产物对 v0.1.0 Release 检测 + 下载）
 - [x] 修复打包应用与 dev 实例单实例锁冲突（productName 分离 userData，v0.1.2）
 - [x] 私有仓库自动更新认证（`SANDBOX_HARNESS_GITHUB_TOKEN` / `GH_TOKEN`）
+- [x] 仓库转为公开，自动更新无需 token（GitHub provider 对私有仓库 + gho_ token 的 atom 端点返回 404，已改为自研 GitHub API 更新器）
 - [ ] 代码签名与公证（需购买证书后配置 `CSC_LINK` / `CSC_KEY_PASSWORD`）
 
 验收标准：

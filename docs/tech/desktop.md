@@ -8,7 +8,7 @@
 
 Electron 桌面端壳，是 CLI、Web 之外的第三个入口：负责应用生命周期、窗口管理、IPC 桥接与渲染 UI。业务规则不进入桌面端，桌面端通过 [core.md](./core.md) 的 Application Layer 与 Agent Loop 工作。拆 workspace 后迁入 `apps/desktop/`。
 
-当前已落地：安全默认值的窗口、受限 preload 桥、React 对话界面、`desktop:chat:*` / `desktop:workspace:*` IPC、会话/消息/工作区的本地 MySQL 持久化。界面采用深色主题与响应式布局，助手回复通过 `react-markdown` + `remark-gfm` 渲染 Markdown（标题、列表、表格、代码块），只展示有正文的 assistant 轮次以避免历史消息中堆积空白思考块。桌面端通过 `src/desktop/main/chat.ts` 实例化 `AgentLoop` 并复用 `src/core/`；当前为只读工具模式，写工具审批弹窗与打包待后续。
+当前已落地：安全默认值的窗口、受限 preload 桥、React 对话界面、`desktop:chat:*` / `desktop:workspace:*` IPC、会话/消息/工作区的本地 MySQL 持久化。界面采用深色主题与响应式布局，助手回复通过 `react-markdown` + `remark-gfm` 渲染 Markdown（标题、列表、表格、代码块），只展示有正文的 assistant 轮次以避免历史消息中堆积空白思考块。桌面端通过 `src/desktop/main/chat.ts` 实例化 `AgentLoop` 并复用 `src/core/`；只读工具自动执行，写入、编辑与 Shell 逐次审批。
 
 ## 2. 进程模型与信任边界
 
@@ -67,7 +67,9 @@ src/desktop/
   - `desktop:chat:list-models`：返回当前 provider 可选的模型列表（含 `fake`）。
   - `desktop:chat:set-model`：更新会话的 `default_model` 并持久化到 MySQL，后续消息使用新模型。
   - `desktop:workspace:list` / `add` / `rename` / `delete` / `pick-directory`：工作区列表、添加（主进程打开系统目录选择框）、重命名、删除与目录选择。
-  - `desktop:chat:event`：main → renderer 推送流式事件（`text_delta`、`reasoning_delta`、`tool_started`、`tool_completed`、`run_finished`），由 preload 包装为 `window.desktop.onChatEvent(listener)` 返回取消订阅函数。
+  - `desktop:chat:event`：main → renderer 推送流式事件（`text_delta`、`reasoning_delta`、`tool_update`、`approval`、`run_finished`），由 preload 包装为 `window.desktop.onChatEvent(listener)` 返回取消订阅函数。
+  - `desktop:chat:decide-approval`：仅发起窗口的主框架可以提交当前随机请求 ID 和单次允许或拒绝。每窗口同时运行一个任务，审批五分钟超时默认拒绝，窗口销毁、重载或渲染进程退出时中止任务。
+- `src/desktop/main/tool-progress.ts` 用请求事件 ID 区分每次调用，按运行串行投影等待审批、执行、拒绝、成功和失败。历史按事件序号插入工具卡片，未收到结果的调用不恢复审批。输出预览最多 4096 字符，参数摘要最多 1024 字符，审批单独展示脱敏参数。
 - 后续会话、运行、审批通道由 Application Layer 能力派生；命名沿用 `desktop:<domain>:<action>`（或按领域收敛，须先更新本节）。
 - 事件流（模型增量、工具状态、审批请求）采用 main → renderer 的显式订阅 + 取消订阅，只传递事件投影，不暴露 Node 对象或原始 `webContents`。
 - 每个 handler 只接受白名单 channel 和最小必要参数，后续用 Zod 校验入参并校验 sender；不接受任意 channel、路径或可执行命令。
@@ -97,13 +99,14 @@ src/desktop/
 - 单实例锁与 userData：`package.json` 的 `productName: "Sandbox Harness"` 使打包应用使用 `%APPDATA%\Sandbox Harness`，与 dev 模式（`%APPDATA%\sandbox-harness`）分离；未设置 productName 时两者共用 userData，dev 实例运行会导致打包应用因单实例锁静默退出（已在 v0.1.2 修复）。
 - 代码签名（可选，未配置时跳过）：Windows 通过环境变量 `CSC_LINK`（证书 .pfx 路径/URL 或 Base64）与 `CSC_KEY_PASSWORD` 提供；macOS 通过 `CSC_LINK` / `CSC_KEY_PASSWORD`（或 `APPLE_ID` 相关变量做公证）。设置后 electron-builder 在 `dist:desktop` 与 Release workflow 中自动签名，无需改配置。签名同时让 electron-updater 的更新签名校验通过；未签名时，Windows 上更新检测与下载正常，但安装前校验会失败。
 - 自动更新骨架：`src/desktop/main/updater.ts` 的 `setupAutoUpdater()` 只在 `app.isPackaged` 时启用；启动后调用 `autoUpdater.checkForUpdatesAndNotify()`，`autoDownload = true`、`autoInstallOnAppQuit = true`；日志只记录 `name/code/statusCode`，不输出响应体。开发模式与 `pnpm start:desktop`（未打包）不会触发更新检查。
-- 私有仓库认证：GitHub 仓库为私有时，未认证的更新检查返回 404；设置 `SANDBOX_HARNESS_GITHUB_TOKEN`（或 `GH_TOKEN`）后 updater 通过 `addAuthHeader("Bearer " + token)` 认证访问 Release 元数据与资产（electron-updater 把传入值直接用作 Authorization 头，必须带 Bearer 前缀），仓库公开时无需 token。
+- 自动更新为自研实现（不再依赖 electron-updater）：`setupAutoUpdater()` 只在 `app.isPackaged` 时启用，直接调用 GitHub API（`/releases/latest` + 资产 octet-stream 下载，带 `Bearer` 认证）查询最新 Release，比较版本后下载安装包到临时目录，应用退出（before-quit）时以 NSIS 静默模式 `/S` 运行安装器。electron-updater 的 GitHub provider 走 `releases.atom` 端点，对 `gho_` token 与私有仓库返回 404，故弃用。
+- 仓库可见性：当前为公开仓库，无需 token；若改回私有，设置 `SANDBOX_HARNESS_GITHUB_TOKEN`（或 `GH_TOKEN`）即可恢复更新检查。
 - 发布新版本的流程：提升 `package.json` 的 `version` → 提交并推送匹配的 `v*` tag，`.github/workflows/release.yml` 自动检查、构建并发布 GitHub Release（安装包、`.blockmap` 与 `latest.yml`）。自动更新已用 0.0.0 打包产物对 v0.1.0 Release 实测（检测 + 下载），安装环节的签名校验待代码签名配置后完整验证。
 - 已提供 `.github/workflows/release.yml`：推送匹配 `package.json` 版本的 `v*` tag 时，在 Windows runner 上执行 `pnpm install --frozen-lockfile`、`pnpm check`、`pnpm dist:desktop`，并把安装包、`.blockmap` 与 `latest.yml` 发布为该 tag 的 GitHub Release（`permissions: contents: write`，使用 `GITHUB_TOKEN`）。tag 与版本不一致会直接失败；工作流只在推送 tag 时触发，普通分支 push 不会发布。
 - `pnpm build`：先 `tsc -p tsconfig.build.json` 输出核心 `dist/`，再执行 `electron-vite build` 输出桌面端 `out/`；`tsconfig.build.json` 排除 `src/desktop`，桌面端由 electron-vite 构建。
 - `pnpm typecheck` 覆盖核心、桌面端与 `electron.vite.config.ts`。
 - 若终端设置了 `ELECTRON_RUN_AS_NODE`，请先取消该环境变量，否则 Electron 会以 Node 模式启动而不是打开窗口。
-- 单测：`tests/desktop/` 覆盖 main 的纯函数（`app-info`、`navigation`）；完整 Electron 窗口与 IPC 端到端测试留待后续接入 Playwright。
+- 单测：`tests/desktop/` 覆盖 main 的纯函数（`app-info`、`navigation`）、审批和工具事件投影；完整 Electron 窗口与 IPC 端到端测试留待后续接入 Playwright。
 
 ## 7. 演进与待接入
 
@@ -114,6 +117,6 @@ src/desktop/
   - 通用 OpenAI-compatible provider：使用 `SANDBOX_HARNESS_API_KEY` / `SANDBOX_HARNESS_BASE_URL`。
   - 输入框底部工具栏提供自定义模型下拉菜单（非原生 `<select>`，带按模型名称实时搜索、浮层选项、选中勾选与 Esc/点击外部关闭；搜索框内按 Enter 选择首个匹配项）与右下角向上箭头发送按钮；切换模型调用 `desktop:chat:set-model`，把所选模型写入当前会话的 `sessions.default_model`，后续消息按该模型创建适配器。
   - 工作区管理：侧边栏顶部提供工作区下拉切换、`＋ 添加`（系统目录选择框）、`改名`、`删除`；路径会 `realpath` 规范化并校验目录存在/不重复；新会话归属当前工作区，会话列表按工作区筛选；删除工作区会级联删除该工作区的会话/消息/事件记录但不触碰本地文件，且至少保留一个工作区。首次启动无工作区时使用 `SANDBOX_HARNESS_WORKSPACE` 或 `process.cwd()` 创建默认工作区。
-  - Agent Loop 固定 `readOnly` 策略；发送消息使用会话记录的 `workspaceRoot` 作为工具边界。会话与消息通过 `MySqlEventStore` 写入本地 MySQL（见 [session.md](./session.md) 与 ADR 0001）。
-- **待接入**：桌面端写工具审批弹窗、取消运行、模型/工作区设置界面、与 Web 共享 React 组件；打包留待 M5/M6。
+  - Agent Loop 使用 `workspaceWrite` 策略；发送消息使用会话记录的 `workspaceRoot` 作为工具边界。会话与消息通过 `MySqlEventStore` 写入本地 MySQL（见 [session.md](./session.md) 与 ADR 0001）。
+- **待接入**：取消运行、模型/工作区设置界面、与 Web 共享 React 组件；打包留待 M5/M6。
 - **打包**：后续采用 electron-builder 或 Electron Forge 输出安装包（首版优先 Windows）；产物走独立发版流程，不提交到仓库。

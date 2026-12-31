@@ -137,10 +137,12 @@ export class MySqlEventStore implements EventStore {
     }
   }
 
-  async read(sessionId: string): Promise<HarnessEvent[]> {
+  async read(sessionId: string, toolsOnly = false): Promise<HarnessEvent[]> {
     const [rows] = await this.pool.query<RowDataPacket[]>(
       `SELECT id, session_id, run_id, seq, schema_version, type, payload, created_at
-       FROM events WHERE session_id = ? ORDER BY seq ASC`,
+       FROM events WHERE session_id = ?
+       ${toolsOnly ? "AND type IN ('tool.requested','tool.started','approval.requested','approval.resolved','tool.completed')" : ''}
+       ORDER BY seq ASC`,
       [sessionId],
     )
 

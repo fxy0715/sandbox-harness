@@ -9,6 +9,7 @@ export const DESKTOP_CHANNELS = {
   chatSendMessage: 'desktop:chat:send-message',
   chatListModels: 'desktop:chat:list-models',
   chatSetModel: 'desktop:chat:set-model',
+  decideApproval: 'desktop:chat:decide-approval',
   chatEvent: 'desktop:chat:event',
   workspaceList: 'desktop:workspace:list',
   workspacePickDirectory: 'desktop:workspace:pick-directory',
@@ -41,6 +42,7 @@ export interface DesktopApi {
   sendMessage(sessionId: string, prompt: string): Promise<DesktopChatMessage[]>
   listModels(): Promise<DesktopModelOption[]>
   setSessionModel(sessionId: string, model: string): Promise<DesktopChatSession>
+  decideApproval(id: string, decision: 'allow_once' | 'deny'): Promise<void>
   onChatEvent(listener: (event: DesktopChatEvent) => void): () => void
 }
 
@@ -79,6 +81,7 @@ export interface DesktopChatMessage {
   sessionId: string
   runId: string
   seq: number
+  tool?: DesktopTool
   role: 'system' | 'user' | 'assistant' | 'tool'
   content: DesktopMessagePart[]
   meta?: Record<string, unknown>
@@ -88,13 +91,23 @@ export interface DesktopChatMessage {
 export type DesktopChatEvent =
   | { type: 'text_delta'; sessionId: string; text: string }
   | { type: 'reasoning_delta'; sessionId: string; text: string }
-  | { type: 'tool_started'; sessionId: string; toolName: string }
-  | {
-      type: 'tool_completed'
-      sessionId: string
-      toolName: string
-      isError: boolean
-      truncated: boolean
-      durationMs: number
-    }
+  | { type: 'tool_update'; sessionId: string; tool: DesktopTool }
+  | { type: 'approval'; sessionId: string; request: DesktopApproval | null }
   | { type: 'run_finished'; sessionId: string; status: string; errorCode?: string }
+
+export interface DesktopApproval {
+  id: string
+  workspace: string
+  name: string
+  args: string
+}
+
+export interface DesktopTool {
+  id: string
+  name: string
+  args: string
+  state: 'pending' | 'waiting' | 'running' | 'denied' | 'failed' | 'completed' | 'interrupted'
+  output?: string
+  durationMs?: number
+  truncated?: boolean
+}

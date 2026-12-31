@@ -20,6 +20,7 @@
 - 已落地 Electron 桌面端脚手架：`src/desktop/`（main / preload / renderer / shared）、electron-vite 构建与安全默认值
 - 已实现 M1 最小核心循环：领域 / 事件模型、内存与 JSONL 事件日志、fake LLM adapter、只读工具（`read_file` / `glob` / `grep`）、Agent Loop 与最小 CLI
 - 已实现 M2：OpenAI-compatible SSE 适配器、`write_file` / `edit_file` / `run_shell`、权限策略与 CLI y/N 审批、usage 统计与脱敏 JSON 日志
+- 桌面端自动执行只读工具。写入、编辑文件和执行 Shell 前，在输入区核对工作区与调用参数，选择「允许一次」或「拒绝」，5 分钟未处理自动拒绝。Shell 可影响工作区外的资源。展开对话中的工具卡片可查看参数摘要、耗时和结果预览。
 - 已落地桌面端对话界面：会话列表、流式消息、本地 MySQL 会话 / 消息 / 事件存储（`sandbox_harness` 库）
 - 桌面端输入框底部工具栏提供模型下拉切换，右下角为向上箭头发送按钮；所选模型按会话持久化到 MySQL
 - 桌面端支持工作区管理：目录选择添加、下拉切换、重命名、删除（不删除本地文件），会话按工作区隔离并持久化到 MySQL
@@ -64,7 +65,7 @@ git push origin v0.1.0
 
 可选的 Windows 代码签名：设置 `CSC_LINK` 与 `CSC_KEY_PASSWORD` 环境变量（证书 .pfx），构建与 Release workflow 会自动签名；未签名时更新可检测与下载，但安装前的签名校验会失败。
 
-私有仓库的自动更新：仓库私有时需设置 `SANDBOX_HARNESS_GITHUB_TOKEN`（或 `GH_TOKEN`）供桌面端认证检查更新；仓库公开时无需配置。
+自动更新：桌面端打包版启动时自动检查 GitHub 最新 Release，下载安装包并在退出时静默安装。仓库当前为公开，无需任何 token；若改回私有，设置 `SANDBOX_HARNESS_GITHUB_TOKEN`（或 `GH_TOKEN`）即可。
 
 ## 仓库结构
 

@@ -1,0 +1,108 @@
+import { randomUUID } from 'node:crypto'
+import {
+  redactSensitive, summarizeValue,
+  type ApprovalDecision, type ApprovalRequest, type ApprovalResolvedPayload,
+  type HarnessEvent, type ToolCall, type ToolCompletedPayload,
+} from '../../core/index.js'
+import type { DesktopApproval, DesktopChatMessage, DesktopTool } from '../shared/ipc.js'
+
+const APPROVAL_TIMEOUT = 5 * 60_000
+const MAX_PREVIEW = 4096
+
+export class ApprovalGate {
+  private pending?: { id: string; resolve: (decision: ApprovalDecision) => void }
+
+  constructor(private readonly publish: (request: DesktopApproval | null) => void) {}
+
+  async ask(workspace: string, request: ApprovalRequest): Promise<ApprovalDecision> {
+    if (this.pending) throw new Error('已有待审批的调用')
+    const id = randomUUID()
+    const args = JSON.stringify(redactSensitive(request.call.arguments), null, 2) ?? 'null'
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      return await new Promise<ApprovalDecision>((resolve) => {
+        this.pending = { id, resolve }
+        timer = setTimeout(() => this.deny(), APPROVAL_TIMEOUT)
+        this.publish({ id, workspace, name: request.toolName, args })
+      })
+    } finally {
+      clearTimeout(timer)
+      delete this.pending
+      this.publish(null)
+    }
+  }
+
+  decide(id: unknown, decision: unknown): void {
+    if (!this.pending || this.pending.id !== id || (decision !== 'allow_once' && decision !== 'deny')) {
+      throw new Error('审批已失效或参数无效')
+    }
+    this.pending.resolve(decision)
+    delete this.pending
+  }
+
+  deny(): void {
+    if (this.pending) this.decide(this.pending.id, 'deny')
+  }
+}
+
+// AgentLoop processes one tool at a time within a run. Use event IDs because
+// providers may reuse the same call ID across turns.
+export class ToolProjection {
+  private readonly active = new Map<string, DesktopTool>()
+
+  update(event: HarnessEvent): DesktopTool | undefined {
+    const run = event.runId ?? ''
+    if (event.type === 'tool.requested') {
+      const call = event.payload as ToolCall
+      const tool: DesktopTool = {
+        id: event.id, name: call.name, args: summarizeValue(call.arguments, 1024), state: 'pending',
+      }
+      this.active.set(run, tool)
+      return tool
+    }
+    const tool = this.active.get(run)
+    if (!tool) return
+    switch (event.type) {
+      case 'approval.requested':
+        tool.state = 'waiting'
+        break
+      case 'approval.resolved':
+        tool.state = (event.payload as ApprovalResolvedPayload).decision === 'deny' ? 'denied' : 'pending'
+        break
+      case 'tool.started':
+        tool.state = 'running'
+        break
+      case 'tool.completed': {
+        const { result, durationMs } = event.payload as ToolCompletedPayload
+        if (tool.state !== 'denied') tool.state = result.isError ? 'failed' : 'completed'
+        const output = String(redactSensitive(result.content))
+        tool.output = output.slice(0, MAX_PREVIEW)
+        tool.truncated = result.truncated || output.length > MAX_PREVIEW
+        tool.durationMs = durationMs
+        this.active.delete(run)
+        break
+      }
+      default:
+        return
+    }
+    return tool
+  }
+}
+
+export function toolHistory(events: HarnessEvent[]): DesktopChatMessage[] {
+  const projection = new ToolProjection()
+  const messages: DesktopChatMessage[] = []
+  for (const event of events) {
+    const tool = projection.update(event)
+    if (tool && event.type === 'tool.requested') {
+      messages.push({
+        id: event.id, sessionId: event.sessionId, runId: event.runId ?? '',
+        seq: event.seq, role: 'tool', content: [], createdAt: event.createdAt, tool,
+      })
+    }
+  }
+  for (const { tool } of messages) {
+    if (tool && ['pending', 'running', 'waiting'].includes(tool.state)) tool.state = 'interrupted'
+  }
+  return messages
+}
