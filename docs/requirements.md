@@ -64,11 +64,11 @@
 
 交付项：
 
-- [ ] 领域模型、事件日志接口（内存实现 + JSONL）
-- [ ] 手写 Agent Loop，用 fake adapter 跑通多轮工具调用
-- [ ] 最小 CLI：`src/cli/` 入口与 `pnpm dev` script，`run` 子命令支持 fake adapter
-- [ ] 工具：`read_file`、`glob`、`grep`
-- [ ] 最大轮数、取消、错误回填测试
+- [x] 领域模型、事件日志接口（内存实现 + JSONL）
+- [x] 手写 Agent Loop，用 fake adapter 跑通多轮工具调用
+- [x] 最小 CLI：`src/cli/` 入口与 `pnpm dev` script，`run` 子命令支持 fake adapter
+- [x] 工具：`read_file`、`glob`、`grep`
+- [x] 最大轮数、取消、错误回填测试
 
 验收标准：
 

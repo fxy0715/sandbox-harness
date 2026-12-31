@@ -13,12 +13,13 @@
 
 ## 当前状态
 
-项目处于 **M0 完成、M1 待开始** 阶段，并已先行搭建 Electron 桌面端架构脚手架；需求与架构文档为 Draft v0.1，待评审：
+项目处于 **M0、M1 已完成，M2 待开始** 阶段，并已先行搭建 Electron 桌面端架构脚手架；需求与架构文档为 Draft v0.1，待评审：
 
 - 已建立需求、架构、模块技术文档与 AI 导航
 - 已落地 pnpm + TypeScript + Vitest 单包脚手架、文档校验脚本与 CI 配置
 - 已落地 Electron 桌面端脚手架：`src/desktop/`（main / preload / renderer / shared）、electron-vite 构建与安全默认值
-- `src/cli/` 与核心模块目前只有入口占位，尚未实现 CLI、Agent Loop 等核心功能；桌面端当前仅为占位界面
+- 已实现 M1 最小核心循环：领域 / 事件模型、内存与 JSONL 事件日志、fake LLM adapter、只读工具（`read_file` / `glob` / `grep`）、Agent Loop 与最小 CLI
+- 桌面端当前仅为占位界面；真实模型、写操作、持久化与 Web UI 按 M2+ 推进
 - 后续实现按[需求文档](./docs/requirements.md)中的里程碑推进，并同步更新文档
 
 ## 开发
@@ -31,6 +32,7 @@ pnpm check       # 类型检查 + 单元测试 + 文档校验
 pnpm docs:check  # 仅校验文档链接与模块映射
 pnpm test:watch  # 监听模式跑测试
 pnpm build       # 构建核心到 dist/ 与桌面端到 out/
+pnpm dev -- run --model fake "检查工作区"  # M1 最小 CLI（fake 模型多轮工具调用）
 pnpm dev:desktop    # 启动 Electron 桌面端开发模式
 pnpm build:desktop  # 仅构建桌面端到 out/
 pnpm start:desktop  # 预览桌面端生产构建
@@ -74,7 +76,7 @@ pnpm start:desktop  # 预览桌面端生产构建
 详细交付项与验收标准见[需求文档](./docs/requirements.md)。
 
 - [x] M0 文档与仓库骨架
-- [ ] M1 最小核心循环（CLI + mock 模型）
+- [x] M1 最小核心循环（CLI + mock 模型）
 - [ ] M2 真实模型与首批写操作
 - [ ] M3 持久化与 Web UI
 - [ ] M4 上下文与扩展

@@ -1,0 +1,88 @@
+import { z } from 'zod'
+
+import type { ToolCall } from '../core/types.js'
+import type { LlmToolSchema } from '../llm/types.js'
+import type { ToolContext, ToolDefinition, ToolExecutionResult } from './types.js'
+
+export const DEFAULT_MAX_OUTPUT_CHARS = 20000
+
+export function truncateOutput(
+  output: string,
+  maxChars: number,
+): { content: string; truncated: boolean } {
+  if (output.length <= maxChars) return { content: output, truncated: false }
+
+  const marker = '\n...[truncated]'
+  if (maxChars <= marker.length) {
+    return { content: marker.slice(0, Math.max(0, maxChars)), truncated: true }
+  }
+  const keep = maxChars - marker.length
+  return { content: `${output.slice(0, keep)}${marker}`, truncated: true }
+}
+
+export class ToolRegistry {
+  // The registry stores heterogeneous tool definitions; each execute call receives a
+  // value that has already passed that definition's own Zod schema.
+  private readonly tools = new Map<string, ToolDefinition<any>>()
+
+  register<I>(definition: ToolDefinition<I>): void {
+    if (this.tools.has(definition.name)) {
+      throw new Error(`Duplicate tool: ${definition.name}`)
+    }
+    this.tools.set(definition.name, definition as ToolDefinition<any>)
+  }
+
+  get(name: string): ToolDefinition<unknown> | undefined {
+    return this.tools.get(name)
+  }
+
+  list(): ToolDefinition<unknown>[] {
+    return [...this.tools.values()]
+  }
+
+  schemas(): LlmToolSchema[] {
+    return this.list().map((definition) => ({
+      name: definition.name,
+      description: definition.description,
+      inputSchema: z.toJSONSchema(definition.inputSchema) as Record<string, unknown>,
+    }))
+  }
+
+  async execute(call: ToolCall, context: ToolContext): Promise<ToolExecutionResult> {
+    const definition = this.tools.get(call.name)
+    if (!definition) {
+      return errorResult('UNKNOWN_TOOL', `Unknown tool: ${call.name}`)
+    }
+
+    const parsed = definition.inputSchema.safeParse(call.arguments)
+    if (!parsed.success) {
+      return errorResult('INVALID_ARGUMENTS', `Invalid arguments for ${call.name}: ${parsed.error.message}`)
+    }
+
+    try {
+      const output = await definition.execute(parsed.data, context)
+      const maxChars =
+        context.maxOutputChars ?? definition.maxOutputChars ?? DEFAULT_MAX_OUTPUT_CHARS
+      const { content, truncated } = truncateOutput(output, maxChars)
+      return { content, isError: false, truncated }
+    } catch (error) {
+      const code =
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        typeof (error as { code?: unknown }).code === 'string'
+          ? (error as { code: string }).code
+          : 'TOOL_EXECUTION_ERROR'
+      const message = error instanceof Error ? error.message : String(error)
+      return errorResult(code, message)
+    }
+  }
+}
+
+function errorResult(code: string, message: string): ToolExecutionResult {
+  return {
+    content: JSON.stringify({ code, message }),
+    isError: true,
+    truncated: false,
+  }
+}

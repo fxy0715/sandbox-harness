@@ -1,12 +1,20 @@
 # 技术设计：session
 
-> - 状态：设计草案（M1 内存与 JSONL 事件日志，M3 SQLite 投影与恢复）
+> - 状态：实现中（M1 内存与 JSONL 事件日志 / 重放已实现，M3 SQLite 投影与恢复待实现）
 > - 代码位置：`src/session/`
 > - 上级文档：[架构设计](../architecture.md) · [需求文档](../requirements.md)
 
 ## 1. 职责范围
 
 事件日志追加写、重放、会话与运行状态投影、附件存储以及中断恢复。事件结构见架构文档 §3.2。
+
+## 当前实现（M1）
+
+- `MemoryEventStore` 与 `JsonlEventStore` 实现 `EventStore`：按会话分配从 1 开始严格递增的 `seq`，并发追加按会话串行化。
+- JSONL 存储路径为 `<dataDir>/<sessionId>.jsonl`，逐行 JSON 追加；读取不存在的文件返回空数组。
+- `replayEvents(events)` 按 `seq` 重放 `session.created`、`run.*`、`message.appended`、`tool.requested`、`tool.started`、`tool.completed`，重建 Session、Run、Message、ToolCall 状态与 `lastSeq`。
+- Agent Loop 事件与状态字段见 [core.md](./core.md)。
+- SQLite 索引/投影与中断恢复在 M3 实现。
 
 ## 2. 存储位置与格式
 

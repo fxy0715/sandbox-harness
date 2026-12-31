@@ -1,7 +1,7 @@
 # AGENTS.md
 
 sandbox-harness 是本地优先的 AI Agent Harness。
-当前处于 M1 起步阶段：已完成 M0 文档与脚手架，并落地 Electron 桌面端架构脚手架；文档为 Draft v0.1（待评审），尚无可用 CLI 与业务桌面界面。
+当前 M1 最小核心循环已完成（M2 待开始）：领域 / 事件模型、内存与 JSONL 事件日志、fake LLM adapter、只读工具、Agent Loop 与最小 CLI 已落地；Electron 桌面端架构脚手架已落地；文档为 Draft v0.1（待评审）。
 
 ## 文档地图
 
@@ -30,7 +30,7 @@ MVP 阶段保持单包 `src/`；模块边界稳定后再拆 pnpm workspace，拆
 
 ## 常用命令
 
-`package.json` 的 scripts 是命令的唯一来源。提交前运行 `pnpm check`（typecheck + 单测 + 文档校验）；单独校验文档用 `pnpm docs:check`；`pnpm build` 构建核心（`dist/`）与桌面端（`out/`）；桌面端开发用 `pnpm dev:desktop`，预览生产构建用 `pnpm start:desktop`。
+`package.json` 的 scripts 是命令的唯一来源。提交前运行 `pnpm check`（typecheck + 单测 + 文档校验）；单独校验文档用 `pnpm docs:check`；`pnpm build` 构建核心（`dist/`）与桌面端（`out/`）；M1 CLI 用 `pnpm dev -- run --model fake <prompt>`；桌面端开发用 `pnpm dev:desktop`，预览生产构建用 `pnpm start:desktop`。
 
 ## 开发约定
 

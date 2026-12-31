@@ -1,6 +1,6 @@
 # 技术设计：core
 
-> - 状态：设计草案（M1 实现）
+> - 状态：实现中（M1 核心循环已实现，权限策略 / 审批待 M2）
 > - 代码位置：`src/core/`
 > - 上级文档：[架构设计](../architecture.md) · [需求文档](../requirements.md)
 
@@ -10,6 +10,18 @@
 - Agent Loop：驱动模型调用与工具执行，处理取消、预算与终止条件。
 - 权限策略：工具副作用等级与审批判定；路径校验与进程执行见 [sandbox.md](./sandbox.md)。
 - Application Layer（SessionService、RunService）归入本模块；CLI、Web 与桌面端共用同一套会话服务和 Agent Loop。
+
+### 当前实现（M1）
+
+- `src/core/types.ts`：领域实体、事件类型与载荷类型（对应架构文档 §3）。
+- `src/core/errors.ts`：`HarnessError`、`isAbortError`、`toRunErrorInfo`。
+- `src/core/ports.ts`：`EventStore` 接口（`append` / `read`），由 `src/session/` 实现。
+- `src/core/session-service.ts`：`SessionService.create()` 创建 Session 并追加 `session.created`。
+- `src/core/agent-loop.ts`：`AgentLoop.run()` 驱动多轮模型调用；默认 `maxTurns = 20`；依次写入 `run.started`、`message.appended`、`model.delta`、`model.completed`、`tool.requested`、`tool.started`、`tool.completed` 与终态事件。
+- 工具按模型返回顺序串行执行；工具失败或参数/路径错误作为 `isError` 结果回填模型，不终止 Run。
+- `AbortSignal` 已中止时写入 `run.cancelled` 并返回 `RUN_CANCELLED`；达到最大轮数写入 `run.failed`（`MAX_TURNS_EXCEEDED`）。
+
+权限等级判定与审批流程在 M2 实现；M1 只注册只读工具并由 Agent Loop 直接执行。
 
 ## 2. Agent Loop
 

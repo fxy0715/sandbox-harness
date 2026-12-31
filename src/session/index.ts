@@ -1,2 +1,3 @@
-// session: event store, replay and SQLite projections (M1, M3).
-export {}
+export { JsonlEventStore } from './jsonl.js'
+export { MemoryEventStore } from './memory.js'
+export { replayEvents, type ReplayedState } from './replay.js'

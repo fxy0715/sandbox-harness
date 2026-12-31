@@ -1,12 +1,18 @@
 # 技术设计：llm
 
-> - 状态：设计草案（M1 fake adapter，M2 真实适配器）
+> - 状态：实现中（M1 fake adapter 已实现，M2 真实适配器待实现）
 > - 代码位置：`src/llm/`
 > - 上级文档：[架构设计](../architecture.md) · [需求文档](../requirements.md)
 
 ## 1. 职责范围
 
 统一模型流式事件协议，隔离供应商差异、超时与错误分类。M1 先提供 fake adapter 供确定性测试使用，M2 实现 OpenAI-compatible 适配器。
+
+## 当前实现（M1）
+
+- `src/llm/types.ts`：`LlmAdapter`、`LlmChatRequest`、`LlmMessage`、`LlmStreamEvent`、`LlmTurnResult` 与 `LlmToolSchema`。
+- `src/llm/fake.ts`：`FakeLlmAdapter` 接受固定轮次脚本或 `(request, index)` 工厂，发出 `reasoning_delta` / `text_delta` / `tool_call_delta` / `usage` 事件；请求前检查 `AbortSignal`；记录每次请求供测试断言。
+- `createDefaultFakeAdapter()` 为 CLI 提供确定性脚本：`glob **/*` → `read_file README.md` → 最终回答。
 
 ## 2. 适配器接口
 

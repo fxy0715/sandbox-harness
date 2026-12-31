@@ -1,12 +1,20 @@
 # 技术设计：tools
 
-> - 状态：设计草案（M1 只读工具，M2 写操作，M4 MCP 与网络工具）
+> - 状态：实现中（M1 只读工具已实现，M2 写操作与 M4 MCP / 网络工具待实现）
 > - 代码位置：`src/tools/`
 > - 上级文档：[架构设计](../architecture.md) · [需求文档](../requirements.md)
 
 ## 1. 职责范围
 
 工具注册表、JSON Schema 参数校验、能力与副作用声明、内置工具实现，以及后续 MCP 工具的接入；权限判定见 [core.md](./core.md)，执行隔离见 [sandbox.md](./sandbox.md)。
+
+## 当前实现（M1）
+
+- `src/tools/registry.ts`：`ToolRegistry` 用工具的 Zod schema 校验参数，`schemas()` 用 `z.toJSONSchema` 导出给模型的工具描述；未知工具返回 `UNKNOWN_TOOL`，非法参数返回 `INVALID_ARGUMENTS`，均为结构化错误 JSON。
+- 输出默认上限 `20000` 字符；超出时截断并追加 `...[truncated]` 标记，结果 `truncated: true`。
+- 内置只读工具：`read_file`（带行号）、`glob`（支持 `**/*` 等模式，忽略 `.git`、`node_modules`、`dist`、`out`、`coverage`）、`grep`（正则逐行搜索，最多 500 条匹配）。
+- 工具路径通过 `resolveWorkspacePath` 校验，逃逸时返回 `PATH_OUTSIDE_WORKSPACE`。
+- 写工具、审批、MCP 工具与网络工具尚未实现。
 
 ## 2. 工具定义
 

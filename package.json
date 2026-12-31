@@ -11,6 +11,7 @@
   },
   "packageManager": "pnpm@10.14.0",
   "scripts": {
+    "dev": "tsx src/cli/index.ts",
     "build": "pnpm build:core && pnpm build:desktop",
     "build:core": "tsc -p tsconfig.build.json",
     "build:desktop": "electron-vite build",
@@ -36,6 +37,7 @@
   },
   "dependencies": {
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
   }
 }

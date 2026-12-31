@@ -1,12 +1,18 @@
 # 技术设计：prompt
 
-> - 状态：设计草案（M1 基础组装，M4 预算与压缩）
+> - 状态：实现中（M1 基础组装已实现，M4 预算与压缩待实现）
 > - 代码位置：`src/prompt/`
 > - 上级文档：[架构设计](../architecture.md) · [需求文档](../requirements.md)
 
 ## 1. 职责范围
 
 上下文组装、裁剪、摘要压缩与 token 估算。事件模型见架构文档 §3.2；事件存储见 [session.md](./session.md)。
+
+## 当前实现（M1）
+
+- `DEFAULT_SYSTEM_PROMPT` 提供核心行为约束（本地优先、先使用只读工具检查工作区、如实报告工具错误）。
+- `buildInitialMessages({ prompt, systemPrompt?, history? })` 按 system → 历史消息 → 当前用户输入的顺序组装 `LlmMessage[]`。
+- Agent Loop 在每轮工具结果回填后继续向消息列表追加 assistant / tool 消息；预算裁剪、摘要压缩、token 估算与多模态在 M4 实现。
 
 ## 2. 上下文组装顺序
 

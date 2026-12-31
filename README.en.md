@@ -15,12 +15,13 @@
 
 ## Status
 
-The project is in the **M0 complete, M1 pending** stage, with the Electron desktop architecture scaffold already in place. The requirements and architecture documents are Draft v0.1 and pending review:
+The project is in the **M0 and M1 complete, M2 pending** stage, with the Electron desktop architecture scaffold already in place. The requirements and architecture documents are Draft v0.1 and pending review:
 
 - Requirements, architecture, module technical docs, and AI navigation are in place
 - The pnpm + TypeScript + Vitest single-package scaffold, documentation checks, and CI configuration are in place
 - The Electron desktop scaffold is in place: `src/desktop/` (`main` / `preload` / `renderer` / `shared`), electron-vite build, and secure defaults
-- `src/cli/` and the core modules currently contain only entry placeholders; no runnable CLI, Agent Loop, or other core functionality has been implemented yet, and the desktop app is a placeholder UI
+- The M1 minimal core loop is implemented: domain/event model, in-memory and JSONL event logs, fake LLM adapter, read-only tools (`read_file` / `glob` / `grep`), Agent Loop, and a minimal CLI
+- The desktop app is still a placeholder UI; real models, write operations, persistence, and the Web UI follow in M2+
 - Upcoming work follows the milestones in the [requirements document](./docs/requirements.md), with documentation updated alongside the code
 
 ## Development
@@ -33,6 +34,7 @@ pnpm check       # typecheck + unit tests + documentation checks
 pnpm docs:check  # documentation links and module mappings only
 pnpm test:watch  # run tests in watch mode
 pnpm build       # build core to dist/ and desktop to out/
+pnpm dev -- run --model fake "check workspace"  # M1 minimal CLI (multi-turn tool calls with fake model)
 pnpm dev:desktop    # run the Electron desktop app in dev mode
 pnpm build:desktop  # build the desktop app only to out/
 pnpm start:desktop  # preview the desktop production build
@@ -76,7 +78,7 @@ The scripts in `package.json` are the source of truth for commands.
 See the [requirements document](./docs/requirements.md) for detailed deliverables and acceptance criteria.
 
 - [x] M0 Documentation and repository scaffold
-- [ ] M1 Minimal core loop (CLI + mock model)
+- [x] M1 Minimal core loop (CLI + mock model)
 - [ ] M2 Real models and first write operations
 - [ ] M3 Persistence and Web UI
 - [ ] M4 Context and extensions
