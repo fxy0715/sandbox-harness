@@ -55,7 +55,7 @@ pnpm dist:desktop   # build the Windows NSIS installer and latest.yml in release
 
 The scripts in `package.json` are the source of truth for commands.
 
-To publish the desktop app, bump `version` in `package.json`, commit, then create and push the matching `v*` tag (current: v0.1.3):
+To publish the desktop app, bump `version` in `package.json`, commit, then create and push the matching `v*` tag (current: v0.1.4):
 
 ```powershell
 git tag v0.1.0

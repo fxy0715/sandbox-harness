@@ -29,7 +29,9 @@ export function setupAutoUpdater(): void {
   // asset downloads; public repositories work without a token.
   const token =
     process.env['SANDBOX_HARNESS_GITHUB_TOKEN']?.trim() || process.env['GH_TOKEN']?.trim()
-  if (token) autoUpdater.addAuthHeader(token)
+  // electron-updater uses the value verbatim as the Authorization header, so the
+  // Bearer scheme must be included here.
+  if (token) autoUpdater.addAuthHeader(`Bearer ${token}`)
   else logger.warn('updater.no_token', {})
   autoUpdater.on('error', (error) => {
     logger.warn('updater.error', safeUpdaterError(error))

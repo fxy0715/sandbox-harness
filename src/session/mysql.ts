@@ -48,6 +48,9 @@ export class MySqlEventStore implements EventStore {
       connectionLimit: 5,
       charset: 'utf8mb4',
       connectTimeout: 5000,
+      // caching_sha2_password requires TLS (or an RSA public key exchange) when the
+      // server-side credential cache is cold; local MySQL ships a self-signed cert.
+      ssl: { rejectUnauthorized: false },
     })
   }
 

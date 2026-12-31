@@ -28,6 +28,7 @@ const connection = await mysql.createConnection({
   user,
   password,
   connectTimeout: 5000,
+  ssl: { rejectUnauthorized: false },
 })
 
 try {
