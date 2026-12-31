@@ -19,7 +19,7 @@ export const writeFileTool: ToolDefinition<z.infer<typeof inputSchema>> = {
   async execute(input, context) {
     const target = await resolveWorkspaceWritePath(context.workspaceRoot, input.path)
     await mkdir(dirname(target), { recursive: true })
-    await writeFile(target, input.content, 'utf8')
+    await writeFile(target, input.content, { encoding: 'utf8', flag: context.autoApproved ? 'wx' : 'w' })
 
     const root = await resolveWorkspacePath(context.workspaceRoot, '.')
     const rel = relative(root, target).split(sep).join('/')

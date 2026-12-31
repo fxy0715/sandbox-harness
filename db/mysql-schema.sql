@@ -21,6 +21,14 @@ CREATE TABLE IF NOT EXISTS sessions (
   KEY idx_sessions_workspace (workspace_id, updated_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+CREATE TABLE IF NOT EXISTS session_preferences (
+  session_id CHAR(36) NOT NULL PRIMARY KEY,
+  custom_title VARCHAR(255) NULL,
+  pinned BOOLEAN NOT NULL DEFAULT FALSE,
+  archived BOOLEAN NOT NULL DEFAULT FALSE,
+  CONSTRAINT fk_preferences_session FOREIGN KEY (session_id) REFERENCES sessions (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 CREATE TABLE IF NOT EXISTS events (
   id CHAR(36) NOT NULL,
   session_id CHAR(36) NOT NULL,

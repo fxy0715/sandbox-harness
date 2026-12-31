@@ -4,6 +4,7 @@ import { buildInitialMessages } from '../prompt/index.js'
 import type { LlmAdapter, LlmChatRequest, LlmMessage } from '../llm/types.js'
 import type { ToolRegistry } from '../tools/registry.js'
 import { HarnessError, isAbortError, toRunErrorInfo } from './errors.js'
+import { reviewToolCall } from './approval-review.js'
 import { summarizeValue, type Logger } from './logger.js'
 import { decideToolPermission, type PermissionPolicy } from './policy.js'
 import type { EventStore } from './ports.js'
@@ -11,6 +12,7 @@ import type {
   ApprovalDecision,
   ApprovalRequestedPayload,
   ApprovalResolvedPayload,
+  ApprovalReview,
   EventType,
   HarnessEvent,
   Message,
@@ -31,6 +33,7 @@ import type {
 } from './types.js'
 
 export interface ApprovalRequest {
+  review?: ApprovalReview
   runId: string
   call: ToolCall
   toolName: string
@@ -52,6 +55,7 @@ export interface AgentLoopOptions {
   systemPrompt?: string
   policy?: PermissionPolicy
   approvalHandler?: ApprovalHandler
+  approvalMode?: 'ask' | 'assist' | 'full'
   logger?: Logger
   onEvent?: (event: HarnessEvent) => void
   idFactory?: () => string
@@ -111,6 +115,7 @@ export class AgentLoop {
       return stored
     }
 
+    let approvalDenied = false
     let totalUsage: TokenUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 }
     let conversation: LlmMessage[] = []
 
@@ -136,7 +141,9 @@ export class AgentLoop {
       for (let turn = 0; turn < this.maxTurns; turn++) {
         throwIfAborted(signal)
 
-        const pendingDeltas: Promise<HarnessEvent>[] = []
+        // Serialize writes for this turn and observe failures while the stream is still open.
+        let pendingDeltas = Promise.resolve()
+        let deltaFailure: { error: unknown } | undefined
         let modelTurn
 
         try {
@@ -147,16 +154,19 @@ export class AgentLoop {
             ...(signal ? { signal } : {}),
           }
           modelTurn = await this.options.llm.streamChat(request, (event) => {
-            pendingDeltas.push(append('model.delta', event))
+            pendingDeltas = pendingDeltas.then(async () => {
+              if (deltaFailure) return
+              try {
+                await append('model.delta', event)
+              } catch (error) {
+                deltaFailure = { error }
+              }
+            })
           })
-        } catch (error) {
-          if (signal?.aborted || isAbortError(error)) {
-            return await this.cancel(run, 'Aborted by signal', append, totalUsage, conversation)
-          }
-          throw error
         } finally {
-          await Promise.allSettled(pendingDeltas)
+          await pendingDeltas
         }
+        if (deltaFailure) throw deltaFailure.error
 
         totalUsage = addUsage(totalUsage, modelTurn.usage)
         this.options.logger?.info('model.completed', {
@@ -224,6 +234,7 @@ export class AgentLoop {
           throwIfAborted(signal)
           await append('tool.requested', call)
 
+          let autoApproved = false
           const definition = this.options.tools.get(call.name)
           if (definition) {
             const decision = decideToolPermission(definition, this.policy)
@@ -250,7 +261,11 @@ export class AgentLoop {
 
             if (decision.type === 'ask') {
               const argsSummary = summarizeValue(call.arguments)
+              const fullAccess = this.options.approvalMode === 'full'
+              const assisted = this.options.approvalMode === 'assist' &&
+                !approvalDenied && !!this.options.approvalHandler
               const requested: ApprovalRequestedPayload = {
+                ...(assisted ? { assisted: true } : {}),
                 callId: call.id,
                 toolName: call.name,
                 argsSummary,
@@ -259,7 +274,21 @@ export class AgentLoop {
               await append('approval.requested', requested)
 
               let approval: ApprovalDecision = 'deny'
-              if (this.options.approvalHandler) {
+              let review: ApprovalReview | undefined
+              if (assisted) {
+                const result = await reviewToolCall(
+                  this.options.llm, run.model, prompt, session.workspaceRoot, call, signal,
+                )
+                throwIfAborted(signal)
+                if (result.usage) totalUsage = addUsage(totalUsage, result.usage)
+                review = result.review
+              }
+              if (fullAccess) {
+                approval = 'allow_once'
+              } else if (review === 'low') {
+                autoApproved = true
+                approval = 'allow_once'
+              } else if (this.options.approvalHandler) {
                 try {
                   approval = await this.options.approvalHandler(
                     {
@@ -267,6 +296,7 @@ export class AgentLoop {
                       call,
                       toolName: call.name,
                       toolDescription: definition.description,
+                      ...(review ? { review } : {}),
                       argsSummary,
                       reason: decision.reason,
                     },
@@ -279,6 +309,8 @@ export class AgentLoop {
               }
 
               const resolved: ApprovalResolvedPayload = {
+                ...(fullAccess ? { fullAccess: true } : {}),
+                ...(review ? { review } : {}),
                 callId: call.id,
                 decision: approval,
                 ...(approval === 'deny' ? { reason: 'User denied the tool call' } : {}),
@@ -292,6 +324,7 @@ export class AgentLoop {
               })
 
               if (approval === 'deny') {
+                approvalDenied = true
                 const denied = 'User denied the tool call'
                 await this.recordToolResult(
                   call,
@@ -309,11 +342,14 @@ export class AgentLoop {
             }
           }
 
+          throwIfAborted(signal)
           const toolStarted: ToolStartedPayload = { callId: call.id, startedAt: this.now() }
           await append('tool.started', toolStarted)
 
           const startedAt = Date.now()
+          throwIfAborted(signal)
           const execution = await this.options.tools.execute(call, {
+            ...(autoApproved ? { autoApproved: true } : {}),
             workspaceRoot: session.workspaceRoot,
             ...(signal ? { signal } : {}),
           })

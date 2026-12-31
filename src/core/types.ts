@@ -133,9 +133,12 @@ export interface ToolCompletedPayload {
   meta?: Record<string, unknown>
 }
 
+export type ApprovalReview = 'low' | 'manual' | 'restricted' | 'unavailable'
+
 export type ApprovalDecision = 'allow_once' | 'deny'
 
 export interface ApprovalRequestedPayload {
+  assisted?: boolean
   callId: string
   toolName: string
   argsSummary: string
@@ -143,6 +146,8 @@ export interface ApprovalRequestedPayload {
 }
 
 export interface ApprovalResolvedPayload {
+  fullAccess?: boolean
+  review?: ApprovalReview
   callId: string
   decision: ApprovalDecision
   reason?: string

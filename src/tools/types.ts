@@ -1,6 +1,7 @@
 import type { ZodType } from 'zod'
 
 export interface ToolContext {
+  autoApproved?: boolean
   workspaceRoot: string
   signal?: AbortSignal
   maxOutputChars?: number

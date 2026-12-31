@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   redactSensitive, summarizeValue,
-  type ApprovalDecision, type ApprovalRequest, type ApprovalResolvedPayload,
+  type ApprovalDecision, type ApprovalRequest, type ApprovalRequestedPayload, type ApprovalResolvedPayload,
   type HarnessEvent, type ToolCall, type ToolCompletedPayload,
 } from '../../core/index.js'
 import type { DesktopApproval, DesktopChatMessage, DesktopTool } from '../shared/ipc.js'
@@ -23,7 +23,10 @@ export class ApprovalGate {
       return await new Promise<ApprovalDecision>((resolve) => {
         this.pending = { id, resolve }
         timer = setTimeout(() => this.deny(), APPROVAL_TIMEOUT)
-        this.publish({ id, workspace, name: request.toolName, args })
+        const notice = request.review === 'manual' ? '模型建议由你确认'
+          : request.review === 'restricted' ? '超出自动审批范围，请手动确认'
+          : request.review === 'unavailable' ? '风险评估未完成，请手动确认' : undefined
+        this.publish({ id, workspace, name: request.toolName, args, ...(notice ? { notice } : {}) })
       })
     } finally {
       clearTimeout(timer)
@@ -64,9 +67,11 @@ export class ToolProjection {
     if (!tool) return
     switch (event.type) {
       case 'approval.requested':
-        tool.state = 'waiting'
+        tool.state = (event.payload as ApprovalRequestedPayload).assisted ? 'reviewing' : 'waiting'
         break
       case 'approval.resolved':
+        if ((event.payload as ApprovalResolvedPayload).fullAccess) tool.fullAccess = true
+        if ((event.payload as ApprovalResolvedPayload).review === 'low') tool.autoApproved = true
         tool.state = (event.payload as ApprovalResolvedPayload).decision === 'deny' ? 'denied' : 'pending'
         break
       case 'tool.started':
@@ -102,7 +107,7 @@ export function toolHistory(events: HarnessEvent[]): DesktopChatMessage[] {
     }
   }
   for (const { tool } of messages) {
-    if (tool && ['pending', 'running', 'waiting'].includes(tool.state)) tool.state = 'interrupted'
+    if (tool && ['pending', 'running', 'waiting', 'reviewing'].includes(tool.state)) tool.state = 'interrupted'
   }
   return messages
 }

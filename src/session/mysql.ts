@@ -190,6 +190,19 @@ export class MySqlEventStore implements EventStore {
     return mapSessionRow(row)
   }
 
+  async firstUserPrompts(sessionIds: string[]): Promise<Map<string, string>> {
+    if (!sessionIds.length) return new Map()
+    const [rows] = await this.pool.query<RowDataPacket[]>(
+      `SELECT s.id, (
+         SELECT LEFT(JSON_UNQUOTE(JSON_EXTRACT(m.content, '$[0].text')), 512)
+         FROM messages m WHERE m.session_id = s.id AND m.role = 'user'
+         ORDER BY m.seq LIMIT 1
+       ) AS prompt FROM sessions s WHERE s.id IN (?)`,
+      [sessionIds],
+    )
+    return new Map(rows.map((row) => [String(row['id']), String(row['prompt'] ?? '')]))
+  }
+
   async listMessages(sessionId: string): Promise<StoredMessage[]> {
     const [rows] = await this.pool.query<RowDataPacket[]>(
       `SELECT id, session_id, run_id, seq, role, content, meta, created_at
@@ -211,6 +224,29 @@ export class MySqlEventStore implements EventStore {
 
   async close(): Promise<void> {
     await this.pool.end()
+  }
+
+  async listChatSessions(workspaceId?: string) {
+    const [rows] = await this.pool.query<RowDataPacket[]>(
+      `SELECT s.*, p.custom_title, p.pinned, p.archived
+       FROM sessions s LEFT JOIN session_preferences p ON p.session_id = s.id
+       ${workspaceId ? 'WHERE s.workspace_id = ?' : ''}
+       ORDER BY s.updated_at DESC, s.created_at DESC`,
+      workspaceId ? [workspaceId] : [],
+    )
+    return rows.map((row) => ({
+      ...mapSessionRow(row),
+      customTitle: row['custom_title'] == null ? null : String(row['custom_title']),
+      pinned: Boolean(row['pinned']),
+      archived: Boolean(row['archived']),
+    }))
+  }
+
+  async setSessionPreference(sessionId: string, field: 'custom_title' | 'pinned' | 'archived', value: string | boolean): Promise<void> {
+    await this.pool.query(
+      'INSERT INTO session_preferences (session_id, ??) VALUES (?, ?) ON DUPLICATE KEY UPDATE ?? = ?',
+      [field, sessionId, value, field, value],
+    )
   }
 
   async deleteSession(sessionId: string): Promise<void> {
@@ -276,6 +312,29 @@ export class MySqlEventStore implements EventStore {
       new Date(),
       id,
     ])
+  }
+
+  async updateWorkspace(id: string, name: string, rootPath: string): Promise<void> {
+    const connection = await this.pool.getConnection()
+    try {
+      await connection.beginTransaction()
+      const [rows] = await connection.query<RowDataPacket[]>(
+        'SELECT id FROM workspaces WHERE id = ? OR root_path = ? FOR UPDATE', [id, rootPath],
+      )
+      if (!rows.some((row) => row['id'] === id)) throw new Error('工作区不存在')
+      if (rows.length > 1) throw new Error('该目录已被其他工作区使用')
+      await connection.query(
+        'UPDATE workspaces SET name = ?, root_path = ?, updated_at = ? WHERE id = ?',
+        [name, rootPath, new Date(), id],
+      )
+      await connection.query('UPDATE sessions SET workspace_root = ? WHERE workspace_id = ?', [rootPath, id])
+      await connection.commit()
+    } catch (error) {
+      await connection.rollback()
+      throw error
+    } finally {
+      connection.release()
+    }
   }
 
   async deleteWorkspace(id: string): Promise<void> {

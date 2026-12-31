@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, Menu, MenuItem } from 'electron'
 
 import { registerIpcHandlers } from './ipc.js'
 import { setupAutoUpdater } from './updater.js'
@@ -28,6 +28,17 @@ if (!hasSingleInstanceLock) {
   })
 
   void app.whenReady().then(() => {
+    app.setAboutPanelOptions({ applicationName: app.getName(), applicationVersion: app.getVersion() })
+    if (process.platform !== 'darwin') {
+      const menu = Menu.getApplicationMenu() ?? Menu.buildFromTemplate([
+        { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
+      ])
+      menu.append(new MenuItem({
+        label: 'About',
+        submenu: [{ label: `${app.getName()} v${app.getVersion()}`, role: 'about' }],
+      }))
+      Menu.setApplicationMenu(menu)
+    }
     registerIpcHandlers()
     createMainWindow()
     setupAutoUpdater()

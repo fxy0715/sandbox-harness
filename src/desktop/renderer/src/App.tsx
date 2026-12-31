@@ -1,50 +1,31 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import Markdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { useEffect, useRef, useState } from 'react'
+import { appendStep, type Step } from './answer-steps.js'
+import { Answer, Transcript } from './components/Answer.js'
 
 import type {
+  ApprovalMode,
   DesktopApproval,
-  DesktopTool,
   DesktopChatEvent,
   DesktopChatMessage,
   DesktopChatSession,
   DesktopModelOption,
   DesktopWorkspace,
+  SessionAction,
 } from '../../shared/ipc.js'
+import { ApprovalSelect } from './components/ApprovalSelect.js'
+import { CreateWorkspaceDialog, SessionActions, WorkspaceActions } from './components/WorkspaceActions.js'
 import { ModelSelect } from './components/ModelSelect.js'
 
-const toolLabels = {
-  pending: '准备中', waiting: '等待审批', running: '执行中', denied: '已拒绝',
-  failed: '失败', completed: '已完成', interrupted: '未收到结果',
-}
-
-function ToolCard({ tool }: { tool: DesktopTool }) {
+function WorkspaceIcon({ path }: { path: string }) {
   return (
-    <details className="tool-card" data-state={tool.state}>
-      <summary>
-        <strong>{tool.name}</strong> · <span>{toolLabels[tool.state]}</span>
-        {tool.durationMs !== undefined && tool.state !== 'denied' && ` · ${tool.durationMs} ms`}
-        {tool.truncated && ' · 输出已截断'}
-      </summary>
-      <pre>{tool.args}</pre>
-      {tool.output && <pre>{tool.output}</pre>}
-    </details>
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d={path} />
+    </svg>
   )
 }
 
-function messageText(message: DesktopChatMessage): string {
-  return message.content
-    .filter((part) => part.type === 'text')
-    .map((part) => part.text)
-    .join('')
-}
-
-function messageThinking(message: DesktopChatMessage): string {
-  return message.content
-    .filter((part) => part.type === 'thinking')
-    .map((part) => part.text)
-    .join('')
-}
+const folder = 'M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7ZM3 10h18'
 
 function formatError(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -53,47 +34,57 @@ function formatError(error: unknown): string {
 const SUGGESTIONS = ['介绍一下这个工作区', '帮我梳理项目结构', '接下来可以做什么？']
 
 export function App() {
-  const [appVersion, setAppVersion] = useState('')
+  const [workspacesLoaded, setWorkspacesLoaded] = useState(false)
   const [workspaces, setWorkspaces] = useState<DesktopWorkspace[]>([])
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null)
   const [sessions, setSessions] = useState<DesktopChatSession[]>([])
+  const [showArchive, setShowArchive] = useState(false)
+  const [managing, setManaging] = useState(false)
   const [models, setModels] = useState<DesktopModelOption[]>([])
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
   const [messages, setMessages] = useState<DesktopChatMessage[]>([])
+  const [draftModel, setDraftModel] = useState<string | null>(null)
+  const [loadingSessions, setLoadingSessions] = useState(true)
+  const composer = useRef<HTMLTextAreaElement>(null)
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
-  const [streamText, setStreamText] = useState('')
-  const [thinking, setThinking] = useState('')
-  const [tools, setTools] = useState<DesktopTool[]>([])
+  const [steps, setSteps] = useState<Step[]>([])
+  const [approvalMode, setApprovalMode] = useState<ApprovalMode>('ask')
+  const [changingMode, setChangingMode] = useState(false)
   const [approval, setApproval] = useState<DesktopApproval | null>(null)
-  const progressRef = useRef<HTMLDivElement>(null)
+  const transcript = useRef<HTMLElement>(null)
+  const follow = useRef(true)
+  const [showLatest, setShowLatest] = useState(false)
+
+  const scrollToLatest = () => {
+    const panel = transcript.current
+    if (panel) panel.scrollTop = panel.scrollHeight
+    follow.current = true
+    setShowLatest(false)
+  }
 
   useEffect(() => {
-    progressRef.current?.scrollIntoView({ block: 'nearest' })
-  }, [tools, approval])
+    if (follow.current) scrollToLatest()
+  }, [messages, steps, approval, sending])
+
   const [error, setError] = useState<string | null>(null)
-  const [editingWorkspace, setEditingWorkspace] = useState(false)
-  const [workspaceName, setWorkspaceName] = useState('')
-  const [confirmDeleteWorkspace, setConfirmDeleteWorkspace] = useState(false)
-  const activeSessionIdRef = useRef<string | null>(null)
+  const [creatingWorkspace, setCreatingWorkspace] = useState(false)
+  const [searching, setSearching] = useState(false)
+  const [workspaceQuery, setWorkspaceQuery] = useState('')
+  const workspaceTrigger = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => {
-    void window.desktop
-      .getAppInfo()
-      .then((info) => setAppVersion(info.version))
-      .catch(() => undefined)
-  }, [])
+  const activeSessionIdRef = useRef<string | null>(null)
 
   useEffect(() => {
     const unsubscribe = window.desktop.onChatEvent((event: DesktopChatEvent) => {
       if (event.sessionId !== activeSessionIdRef.current) return
 
-      if (event.type === 'text_delta') {
-        setStreamText((previous) => previous + event.text)
-      } else if (event.type === 'reasoning_delta') {
-        setThinking((previous) => previous + event.text)
-      } else if (event.type === 'tool_update') {
-        setTools((previous) => [...previous.filter((tool) => tool.id !== event.tool.id), event.tool])
+      if (event.type === 'session_title') {
+        setSessions((previous) => previous.map((session) =>
+          session.id === event.sessionId ? { ...session, title: event.title } : session,
+        ))
+      } else if (event.type === 'text_delta' || event.type === 'reasoning_delta' || event.type === 'tool_update') {
+        setSteps((previous) => appendStep(previous, event))
       } else if (event.type === 'approval') {
         setApproval(event.request)
       }
@@ -117,6 +108,7 @@ export function App() {
         const list = await window.desktop.listWorkspaces()
         if (cancelled) return
         setWorkspaces(list)
+        setWorkspacesLoaded(true)
         const stored = localStorage.getItem('sandbox-harness:workspace')
         const selected = list.find((workspace) => workspace.id === stored) ?? list[0]
         setActiveWorkspaceId(selected?.id ?? null)
@@ -131,6 +123,11 @@ export function App() {
   }, [])
 
   useEffect(() => {
+    setShowArchive(false)
+    setLoadingSessions(true)
+    setMessages([])
+    setApprovalMode('ask')
+    setDraftModel(null)
     if (!activeWorkspaceId) {
       setSessions([])
       setActiveSessionId(null)
@@ -140,19 +137,15 @@ export function App() {
     let cancelled = false
     setSessions([])
     setActiveSessionId(null)
-    setMessages([])
     setError(null)
 
     void (async () => {
       try {
-        let list = await window.desktop.listSessions(activeWorkspaceId)
-        if (list.length === 0) {
-          const created = await window.desktop.createSession({ workspaceId: activeWorkspaceId })
-          list = [created]
-        }
+        const list = await window.desktop.listSessions(activeWorkspaceId)
         if (cancelled) return
         setSessions(list)
-        setActiveSessionId(list[0]?.id ?? null)
+        setActiveSessionId(list.find((item) => !item.archived)?.id ?? null)
+        setLoadingSessions(false)
         localStorage.setItem('sandbox-harness:workspace', activeWorkspaceId)
       } catch (reason) {
         if (!cancelled) setError(formatError(reason))
@@ -165,6 +158,11 @@ export function App() {
   }, [activeWorkspaceId])
 
   useEffect(() => {
+    follow.current = true
+    setShowLatest(false)
+    // The first send already owns the optimistic transcript and approval mode.
+    if (activeSessionId && activeSessionIdRef.current === activeSessionId) return
+    setApprovalMode('ask')
     activeSessionIdRef.current = activeSessionId
     if (!activeSessionId) return
 
@@ -186,94 +184,120 @@ export function App() {
   }, [activeSessionId])
 
   const activeSession = sessions.find((session) => session.id === activeSessionId) ?? null
+  const selectedModel = activeSession?.defaultModel ?? draftModel ?? models.find((model) => model.isDefault)?.id ?? models[0]?.id ?? 'fake'
+  const canAssist = selectedModel !== 'fake'
   const activeWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? null
+  const query = workspaceQuery.trim().toLowerCase()
+  const matches = workspaces.filter(({ name, rootPath }) =>
+    name.toLowerCase().includes(query) || rootPath.toLowerCase().includes(query),
+  )
+  const chooseWorkspace = (id: string) => {
+    setSearching(false)
+    setWorkspaceQuery('')
+    selectWorkspace(id)
+  }
   const modelOptions: DesktopModelOption[] = activeSession && !models.some((model) => model.id === activeSession.defaultModel)
     ? [{ id: activeSession.defaultModel, label: activeSession.defaultModel }, ...models]
     : models
-  const visibleMessages = messages.filter((message) => {
-    if (message.role === 'user' || message.tool) return true
-    return message.role === 'assistant' && messageText(message).length > 0
-  })
-
-  const createNewSession = async (): Promise<void> => {
-    if (sending || !activeWorkspaceId) return
-    try {
-      const session = await window.desktop.createSession({ workspaceId: activeWorkspaceId })
-      setSessions((previous) => [session, ...previous])
-      setActiveSessionId(session.id)
+  const startChat = (): void => {
+    if (sending || changingMode || loadingSessions) return
+    if (activeSessionId) {
+      setActiveSessionId(null)
+      setDraftModel(null)
+      setMessages([])
+      setInput('')
       setError(null)
+    }
+    setShowArchive(false)
+    composer.current?.focus()
+  }
+
+  const visibleSessions = sessions.filter((session) => session.archived === showArchive)
+  if (!showArchive) visibleSessions.sort((a, b) => Number(b.pinned) - Number(a.pinned))
+  const archiveCount = sessions.filter((session) => session.archived).length
+
+  const manageSession = async (id: string, action: SessionAction): Promise<boolean> => {
+    if (sending || managing || changingMode) return false
+    setManaging(true)
+    setError(null)
+    try {
+      await window.desktop.manageSession(id, action)
+      setSessions((previous) => previous.flatMap((item) => {
+        if (item.id !== id) return [item]
+        switch (action.type) {
+          case 'delete': return []
+          case 'rename': return [{ ...item, title: action.title }]
+          case 'pin':
+          case 'unpin': return [{ ...item, pinned: action.type === 'pin' }]
+          case 'archive':
+          case 'restore': return [{ ...item, archived: action.type === 'archive' }]
+        }
+      }))
+      if (action.type === 'archive' || action.type === 'delete') {
+        if (activeSessionId === id) startChat()
+        if (showArchive && archiveCount === 1) setShowArchive(false)
+      }
+      if (action.type === 'restore') setShowArchive(false)
+      return true
     } catch (reason) {
       setError(formatError(reason))
+      return false
+    } finally {
+      setManaging(false)
     }
   }
 
   const selectWorkspace = (workspaceId: string): void => {
     if (sending || workspaceId === activeWorkspaceId) return
-    setEditingWorkspace(false)
-    setConfirmDeleteWorkspace(false)
     setActiveWorkspaceId(workspaceId)
   }
 
-  const addWorkspace = async (): Promise<void> => {
-    if (sending) return
-    try {
-      const directory = await window.desktop.pickWorkspaceDirectory()
-      if (!directory) return
-      const updated = await window.desktop.addWorkspace(directory)
-      const added = updated.find((item) => !workspaces.some((previous) => previous.id === item.id)) ?? updated[0]
-      setWorkspaces(updated)
-      setError(null)
-      if (added) setActiveWorkspaceId(added.id)
-    } catch (reason) {
-      setError(formatError(reason))
-    }
-  }
-
-  const startRenameWorkspace = (): void => {
-    if (!activeWorkspace) return
-    setWorkspaceName(activeWorkspace.name)
-    setEditingWorkspace(true)
-    setConfirmDeleteWorkspace(false)
-  }
-
-  const submitRenameWorkspace = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault()
-    if (!activeWorkspace || !workspaceName.trim()) return
-    try {
-      const updated = await window.desktop.renameWorkspace(activeWorkspace.id, workspaceName)
-      setWorkspaces(updated)
-      setEditingWorkspace(false)
-      setError(null)
-    } catch (reason) {
-      setError(formatError(reason))
-    }
-  }
-
-  const deleteWorkspace = async (): Promise<void> => {
-    if (!activeWorkspace) return
-    try {
-      const updated = await window.desktop.deleteWorkspace(activeWorkspace.id)
-      setWorkspaces(updated)
-      setConfirmDeleteWorkspace(false)
-      setEditingWorkspace(false)
+  const updateWorkspaces = (updated: DesktopWorkspace[]): void => {
+    setWorkspaces(updated)
+    setError(null)
+    setWorkspaceQuery('')
+    setSearching(false)
+    const current = updated.find((workspace) => workspace.id === activeWorkspaceId)
+    if (!current) {
+      setInput('')
+      if (!updated.length) localStorage.removeItem('sandbox-harness:workspace')
       setActiveWorkspaceId(updated[0]?.id ?? null)
-      setError(null)
-    } catch (reason) {
-      setConfirmDeleteWorkspace(false)
-      setError(formatError(reason))
+    } else if (current.rootPath !== activeWorkspace?.rootPath) {
+      setApprovalMode('ask')
+      setSessions((previous) => previous.map((session) => ({ ...session, workspaceRoot: current.rootPath })))
     }
   }
 
   const changeModel = async (model: string): Promise<void> => {
-    if (!activeSessionId || sending) return
+    if (sending) return
+    if (!activeSessionId) {
+      if (approvalMode === 'full') await changeApprovalMode('ask')
+      setDraftModel(model)
+      setApprovalMode('ask')
+      return
+    }
     try {
+      setApprovalMode('ask')
       const updated = await window.desktop.setSessionModel(activeSessionId, model)
       setSessions((previous) =>
-        previous.map((session) => (session.id === updated.id ? { ...session, ...updated } : session)),
+        previous.map((session) => (session.id === updated.id ? { ...session, defaultModel: updated.defaultModel } : session)),
       )
       setError(null)
     } catch (reason) {
       setError(formatError(reason))
+    }
+  }
+
+  const changeApprovalMode = async (mode: ApprovalMode): Promise<void> => {
+    if (!activeWorkspaceId || changingMode || sending) return
+    setChangingMode(true)
+    try {
+      const accepted = await window.desktop.setApprovalMode(activeSessionId, mode, activeWorkspaceId)
+      if (accepted && activeSessionIdRef.current === activeSessionId) setApprovalMode(mode)
+    } catch (reason) {
+      setError(formatError(reason))
+    } finally {
+      setChangingMode(false)
     }
   }
 
@@ -285,26 +309,27 @@ export function App() {
 
   const sendMessage = async (): Promise<void> => {
     const prompt = input.trim()
-    if (!prompt || sending) return
+    if (!prompt || managing || sending || changingMode || loadingSessions || !activeWorkspaceId) return
 
     setSending(true)
     setError(null)
-    setInput('')
-    setStreamText('')
-    setThinking('')
-    setTools([])
+    follow.current = true
+    setSteps([])
 
     let sessionId = activeSessionId
     try {
       if (!sessionId) {
-        const created = await window.desktop.createSession(
-          activeWorkspaceId ? { workspaceId: activeWorkspaceId } : undefined,
-        )
+        const created = await window.desktop.createSession({
+          workspaceId: activeWorkspaceId,
+          ...(draftModel ? { model: draftModel } : {}),
+          fullAccess: approvalMode === 'full',
+        })
         sessionId = created.id
         setSessions((previous) => [created, ...previous])
         setActiveSessionId(created.id)
       }
 
+      setInput('')
       activeSessionIdRef.current = sessionId
       setMessages((previous) => [
         ...previous,
@@ -319,10 +344,10 @@ export function App() {
         },
       ])
 
-      const updated = await window.desktop.sendMessage(sessionId, prompt)
-      setTools([])
+      const updated = await window.desktop.sendMessage(sessionId, prompt, approvalMode)
+      const refreshed = await window.desktop.listSessions(activeWorkspaceId ?? undefined)
       setMessages(updated)
-      setSessions(await window.desktop.listSessions(activeWorkspaceId ?? undefined))
+      setSessions(refreshed)
     } catch (reason) {
       setError(formatError(reason))
       if (sessionId) {
@@ -335,135 +360,134 @@ export function App() {
     } finally {
       setApproval(null)
       setSending(false)
-      setStreamText('')
-      setThinking('')
-      setTools([])
+      setSteps([])
     }
   }
 
   return (
     <div className="app-shell">
+      {creatingWorkspace && (
+        <CreateWorkspaceDialog
+          onClose={() => setCreatingWorkspace(false)}
+          onCreated={(updated) => {
+            const created = updated.find((item) => !workspaces.some((previous) => previous.id === item.id))
+            setWorkspaces(updated)
+            setError(null)
+            setCreatingWorkspace(false)
+            if (created) chooseWorkspace(created.id)
+          }}
+        />
+      )}
       <aside className="sidebar">
-        <div className="brand">
-          <span className="brand-mark">S</span>
-          <div>
-            <strong>sandbox-harness</strong>
-            <span className="brand-version">v{appVersion || '0.0.0'}</span>
-          </div>
-        </div>
-
-        <section className="workspace-panel" aria-label="工作区管理">
-          <div className="workspace-panel-head">
-            <span className="workspace-label">工作区</span>
-            {!editingWorkspace && (
-              <div className="workspace-actions">
-                <button type="button" onClick={() => void addWorkspace()} disabled={sending} title="添加工作区">
-                  ＋ 添加
-                </button>
-                <button
-                  type="button"
-                  onClick={startRenameWorkspace}
-                  disabled={sending || !activeWorkspace}
-                  title="重命名工作区"
-                >
-                  改名
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeleteWorkspace(true)}
-                  disabled={sending || !activeWorkspace || workspaces.length <= 1}
-                  title={workspaces.length <= 1 ? '至少保留一个工作区' : '删除工作区'}
-                >
-                  删除
-                </button>
-              </div>
-            )}
-          </div>
-
-          {editingWorkspace ? (
-            <form className="workspace-rename" onSubmit={(event) => void submitRenameWorkspace(event)}>
-              <input
-                value={workspaceName}
-                onChange={(event) => setWorkspaceName(event.target.value)}
-                autoFocus
-                maxLength={255}
-                aria-label="工作区名称"
-              />
-              <button type="submit" disabled={!workspaceName.trim() || sending}>
-                保存
-              </button>
-              <button type="button" onClick={() => setEditingWorkspace(false)} disabled={sending}>
-                取消
-              </button>
-            </form>
-          ) : (
-            <select
-              className="workspace-select"
-              value={activeWorkspaceId ?? ''}
-              onChange={(event) => selectWorkspace(event.target.value)}
-              disabled={sending || workspaces.length === 0}
-              aria-label="选择工作区"
-            >
-              {workspaces.map((workspace) => (
-                <option key={workspace.id} value={workspace.id}>
-                  {workspace.name}（{workspace.sessionCount}）
-                </option>
-              ))}
-            </select>
-          )}
-
-          <p className="workspace-path" title={activeWorkspace?.rootPath}>
-            {activeWorkspace?.rootPath ?? '未选择工作区'}
-          </p>
-
-          {confirmDeleteWorkspace && activeWorkspace && (
-            <div className="workspace-confirm" role="alertdialog" aria-label="删除工作区确认">
-              <p>删除工作区“{activeWorkspace.name}”及其会话记录？本地文件不会被删除。</p>
-              <div>
-                <button type="button" className="danger" onClick={() => void deleteWorkspace()} disabled={sending}>
-                  确认删除
-                </button>
-                <button type="button" onClick={() => setConfirmDeleteWorkspace(false)} disabled={sending}>
-                  取消
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-
         <button
           className="new-chat"
           type="button"
-          onClick={() => void createNewSession()}
-          disabled={sending || !activeWorkspaceId}
+          onClick={startChat}
+          disabled={sending || managing || changingMode || loadingSessions}
         >
-          ＋ 新对话
+          <WorkspaceIcon path="M12 5v14M5 12h14" /> 新聊天
         </button>
 
-        <div className="session-heading">会话</div>
-        <nav className="session-list" aria-label="会话列表">
-          {sessions.map((session) => (
-            <button
-              key={session.id}
-              type="button"
-              className={`session-item${session.id === activeSessionId ? ' active' : ''}`}
-              onClick={() => setActiveSessionId(session.id)}
-              disabled={sending}
-            >
-              <span className="session-title">{session.title}</span>
-              <span className="session-meta">{session.defaultModel}</span>
+        <section
+          className="workspace-panel"
+          aria-label="工作区管理"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+            setSearching(false)
+            setWorkspaceQuery('')
+            workspaceTrigger.current?.focus()
+          }}
+        >
+          <div className="workspace-heading">
+            {searching ? (
+              <input autoFocus aria-label="搜索工作区" placeholder="搜索名称或路径"
+                value={workspaceQuery} onChange={(event) => setWorkspaceQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.nativeEvent.isComposing && matches[0]) {
+                    chooseWorkspace(matches[0].id)
+                  }
+                }}
+              />
+            ) : <span>工作区</span>}
+            <button title={searching ? '关闭搜索' : '搜索工作区'} disabled={sending || managing}
+              onClick={() => {
+                setSearching(!searching)
+                setWorkspaceQuery('')
+              }}>
+              <WorkspaceIcon path={searching ? 'M6 6l12 12M18 6 6 18' : 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6'} />
             </button>
+            <button title="新建工作区" aria-label="新建工作区" disabled={sending || managing}
+              onClick={() => setCreatingWorkspace(true)}>
+              <WorkspaceIcon path="M12 5v14M5 12h14" />
+            </button>
+          </div>
+          <nav className="workspace-options" aria-label="工作区列表"
+            onScroll={(event) => event.currentTarget.querySelector<HTMLElement>(':popover-open')?.hidePopover()}>
+            {matches.map((item) => (
+              <div key={item.id} className="workspace-row">
+                <button className="workspace-entry" title={item.rootPath}
+                  ref={item.id === activeWorkspaceId ? workspaceTrigger : null}
+                  aria-current={item.id === activeWorkspaceId}
+                  disabled={sending || managing}
+                  onClick={() => chooseWorkspace(item.id)}>
+                  <WorkspaceIcon path={folder} />
+                  <span>{item.name}</span>
+                </button>
+                <WorkspaceActions workspace={item} disabled={sending || managing}
+                  onUpdate={updateWorkspaces} />
+              </div>
+            ))}
+            {!matches.length && <p>{query ? '没有匹配的工作区' : '暂无工作区'}</p>}
+          </nav>
+        </section>
+
+        <div className="session-heading">
+          {showArchive ? '已归档' : '对话'} <span>{visibleSessions.length}</span>
+          {archiveCount > 0 && <button type="button" disabled={sending || managing}
+            onClick={() => setShowArchive(!showArchive)}>
+            {showArchive ? '返回对话' : `已归档 (${archiveCount})`}
+          </button>}
+        </div>
+        <nav className="session-list" aria-label={showArchive ? '已归档对话' : '对话列表'}>
+          {visibleSessions.map((session) => (
+            <div key={session.id} className={`session-row${session.id === activeSessionId ? ' active' : ''}`}>
+              <button type="button" title={session.title} className="session-item"
+                onClick={() => setActiveSessionId(session.id)} disabled={sending || managing}>
+                {session.pinned && !showArchive && <span className="pin" aria-label="已置顶">
+                  <WorkspaceIcon path="M9 3h10l-2 2v6l3 4H6l3-4V5ZM13 15v6" />
+                </span>}
+                <span className="session-title">{session.title}</span>
+              </button>
+              <SessionActions session={session} disabled={sending || managing || changingMode}
+                onAction={(action) => manageSession(session.id, action)} />
+            </div>
           ))}
         </nav>
 
         <p className="sidebar-foot">工作区、会话与消息保存在本地 MySQL</p>
       </aside>
 
+      {!activeWorkspace ? (
+        <main className="chat-panel">
+          {error ? <div className="error-banner" role="alert">{error}</div> : workspacesLoaded ? (
+            <section className="empty-state workspace-empty">
+              <div className="empty-icon">
+                <WorkspaceIcon path="M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7ZM3 10h18" />
+              </div>
+              <h2>添加工作区，开始聊天</h2>
+              <p>选择电脑上的一个文件夹，作为新对话的工作目录。</p>
+              <button type="button" onClick={() => setCreatingWorkspace(true)}>
+                <WorkspaceIcon path="M12 5v14M5 12h14" />添加工作区
+              </button>
+            </section>
+          ) : <p className="empty-state" role="status">正在加载工作区…</p>}
+        </main>
+      ) : (
       <main className="chat-panel">
         <header className="chat-header">
           <div>
             <p className="eyebrow">SANDBOX HARNESS</p>
-            <h1>{activeSession?.title ?? '新对话'}</h1>
+            <h1 title={activeSession?.title}>{activeSession?.title ?? '新聊天'}</h1>
           </div>
           {activeWorkspace && (
             <span className="header-workspace">
@@ -479,14 +503,20 @@ export function App() {
           </div>
         )}
 
-        <section className="messages" aria-live="polite">
-          {visibleMessages.length === 0 && !sending ? (
+        <section className="messages" ref={transcript} aria-label="对话内容"
+          onScroll={(event) => {
+            const panel = event.currentTarget
+            follow.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 48
+            setShowLatest(!follow.current)
+          }}
+        >
+          {messages.length === 0 && !sending ? (
             <div className="empty-state">
               <div className="empty-icon" aria-hidden="true">
                 S
               </div>
               <h2>今天想做点什么？</h2>
-              <p>消息会自动保存到本地 MySQL；当前为只读工具模式。</p>
+              <p>可以直接提问，也可以让我查看工作区。{approvalMode === 'full' ? '当前对话可直接修改文件和执行命令。' : approvalMode === 'assist' ? '低风险操作将自动审批，其他操作由你确认。' : '修改文件或执行命令前会请你确认。'}</p>
               <div className="suggestion-chips">
                 {SUGGESTIONS.map((suggestion) => (
                   <button
@@ -502,73 +532,18 @@ export function App() {
               </div>
             </div>
           ) : (
-            visibleMessages.map((message) => {
-              if (message.tool) return (
-                <div className="message tool-history" key={message.id}><ToolCard tool={message.tool} /></div>
-              )
-              const text = messageText(message)
-              const thought = messageThinking(message)
-              const isUser = message.role === 'user'
-              return (
-                <article key={message.id} className={`message ${message.role}`}>
-                  {!isUser && (
-                    <span className="avatar assistant-avatar" aria-hidden="true">
-                      S
-                    </span>
-                  )}
-                  <div className="message-content">
-                    {thought && (
-                      <details className="thinking">
-                        <summary>思考过程</summary>
-                        <pre>{thought}</pre>
-                      </details>
-                    )}
-                    {text &&
-                      (isUser ? (
-                        <div className="bubble">{text}</div>
-                      ) : (
-                        <div className="bubble markdown">
-                          <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>
-                        </div>
-                      ))}
-                  </div>
-                  {isUser && (
-                    <span className="avatar user-avatar" aria-hidden="true">
-                      你
-                    </span>
-                  )}
-                </article>
-              )
-            })
+            <Transcript messages={messages} />
           )}
-
-          {sending && (
-            <article className="message assistant">
-              <span className="avatar assistant-avatar" aria-hidden="true">
-                S
-              </span>
-              <div className="message-content">
-                {thinking && (
-                  <details className="thinking" open>
-                    <summary>思考过程</summary>
-                    <pre>{thinking}</pre>
-                  </details>
-                )}
-                {tools.map((tool) => <ToolCard key={tool.id} tool={tool} />)}
-                <div ref={progressRef} />
-                {streamText ? (
-                  <div className="bubble markdown">
-                    <Markdown remarkPlugins={[remarkGfm]}>{streamText}</Markdown>
-                  </div>
-                ) : (
-                  !approval && <div className="bubble muted">
-                    {tools.at(-1)?.state === 'running' ? '正在执行工具…' : '正在思考…'}
-                  </div>
-                )}
-              </div>
-            </article>
-          )}
+          {sending && <Answer live steps={steps} />}
         </section>
+
+        {showLatest && (
+          <div className="latest-anchor">
+            <button type="button" title="回到最新消息" aria-label="回到最新消息" onClick={scrollToLatest}>
+              <WorkspaceIcon path="M12 4v16m-7-7 7 7 7-7" />
+            </button>
+          </div>
+        )}
 
         <form
           className="composer"
@@ -580,6 +555,7 @@ export function App() {
           {approval && (
             <section className="approval-panel" aria-label="工具审批" role="region">
               <strong>请求执行 {approval.name}</strong>
+              {approval.notice && <div className="review-notice">{approval.notice}</div>}
               <div>工作区 · {approval.workspace}</div>
               {approval.name === 'run_shell' && <b>此命令以当前用户权限运行，可能影响工作区外的文件或访问网络。</b>}
               <pre dir="ltr">{approval.args}</pre>
@@ -592,6 +568,7 @@ export function App() {
           )}
           <div className="composer-box" hidden={!!approval}>
             <textarea
+              ref={composer}
               value={input}
               onChange={(event) => setInput(event.target.value)}
               onKeyDown={(event) => {
@@ -602,19 +579,26 @@ export function App() {
               }}
               placeholder="输入消息，Enter 发送，Shift+Enter 换行"
               rows={2}
-              disabled={sending}
+              disabled={sending || managing}
             />
             <div className="composer-toolbar">
+              <ApprovalSelect
+                key={activeSessionId}
+                value={approvalMode}
+                canAssist={canAssist}
+                disabled={sending || managing || changingMode || loadingSessions}
+                onChange={(mode) => void changeApprovalMode(mode)}
+              />
               <ModelSelect
                 options={modelOptions}
-                value={activeSession?.defaultModel ?? 'fake'}
-                disabled={sending || !activeSession}
+                value={selectedModel}
+                disabled={sending || managing || changingMode || loadingSessions}
                 onChange={(model) => void changeModel(model)}
               />
               <button
                 className="send-button"
                 type="submit"
-                disabled={sending || input.trim().length === 0}
+                disabled={sending || managing || changingMode || loadingSessions || input.trim().length === 0}
                 aria-label="发送消息"
                 title="发送消息"
               >
@@ -637,6 +621,7 @@ export function App() {
           </div>
         </form>
       </main>
+      )}
     </div>
   )
 }

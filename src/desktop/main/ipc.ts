@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 
-import { DESKTOP_CHANNELS, type DesktopAppInfo, type DesktopChatEvent } from '../shared/ipc.js'
+import { DESKTOP_CHANNELS, type DesktopAppInfo, type DesktopChatEvent, type SessionAction } from '../shared/ipc.js'
 import { createAppInfo } from './app-info.js'
 import { ApprovalGate } from './tool-progress.js'
 import { DesktopChatService } from './chat.js'
@@ -8,6 +8,46 @@ import { DesktopChatService } from './chat.js'
 export function registerIpcHandlers(): void {
   const chatService = new DesktopChatService()
   const gates = new Map<Electron.WebContents, ApprovalGate>()
+
+  // Only the main process can issue a full-access grant. A renderer flag alone is insufficient.
+  const grants = new WeakMap<Electron.WebContents, { sessionId: string | null; workspaceId: string | undefined; root: string }>()
+  const watched = new WeakSet<Electron.WebContents>()
+  ipcMain.handle(DESKTOP_CHANNELS.setApprovalMode, async (event, payload: { sessionId?: unknown; mode?: unknown; workspaceId?: unknown }) => {
+    const { sender, senderFrame } = event
+    const window = BrowserWindow.fromWebContents(sender)
+    if (!window || !senderFrame || senderFrame !== sender.mainFrame || gates.has(sender)) {
+      throw new Error('当前无法修改审批权限')
+    }
+    const sessionId = payload?.sessionId === null ? null : requireString(payload?.sessionId, 'sessionId')
+    if (payload.mode === 'ask' || payload.mode === 'assist') {
+      grants.delete(sender)
+      return true
+    }
+    if (payload.mode !== 'full') throw new Error('未知审批模式')
+    const session = sessionId ? await chatService.sessionForApproval(sessionId) : null
+    const workspaceId = session ? session.workspaceId : requireString(payload.workspaceId, 'workspaceId')
+    const root = session ? session.workspaceRoot : (await chatService.listWorkspaces()).find((w) => w.id === workspaceId)?.rootPath
+    if (!root) throw new Error('工作区不存在')
+    if (window.isDestroyed() || senderFrame !== sender.mainFrame) return false
+    const { response } = await dialog.showMessageBox(window, {
+      type: 'warning',
+      title: '完全访问权限',
+      message: '允许当前对话直接修改文件和执行命令？',
+      detail: `工作区：${root}\n\n将不再逐次请求批准。Shell 命令以当前用户权限运行，可以访问网络及工作区外的文件。仅在信任当前任务时开启。`,
+      buttons: ['取消', '开启完全访问权限'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    })
+    if (response !== 1 || window.isDestroyed() || senderFrame !== sender.mainFrame) return false
+    if (!watched.has(sender)) {
+      watched.add(sender)
+      sender.on('did-start-loading', () => grants.delete(sender))
+      sender.on('render-process-gone', () => grants.delete(sender))
+    }
+    grants.set(sender, { sessionId, workspaceId, root })
+    return true
+  })
 
   ipcMain.handle(DESKTOP_CHANNELS.getAppInfo, (): DesktopAppInfo =>
     createAppInfo({
@@ -19,6 +59,7 @@ export function registerIpcHandlers(): void {
   )
 
   ipcMain.handle(DESKTOP_CHANNELS.workspaceList, () => chatService.listWorkspaces())
+  const pickedDirectories = new WeakMap<Electron.WebContents, string>()
   ipcMain.handle(DESKTOP_CHANNELS.workspacePickDirectory, async (event) => {
     const window = BrowserWindow.fromWebContents(event.sender)
     const options: Electron.OpenDialogOptions = {
@@ -27,23 +68,54 @@ export function registerIpcHandlers(): void {
     const result = window
       ? await dialog.showOpenDialog(window, options)
       : await dialog.showOpenDialog(options)
-    return result.canceled ? null : (result.filePaths[0] ?? null)
+    const path = result.canceled ? null : (result.filePaths[0] ?? null)
+    if (path) pickedDirectories.set(event.sender, path)
+    return path
   })
-  ipcMain.handle(DESKTOP_CHANNELS.workspaceAdd, (_event, payload: { rootPath?: unknown }) =>
-    chatService.addWorkspace(requireString(payload?.rootPath, 'rootPath')),
+  ipcMain.handle(DESKTOP_CHANNELS.workspaceAdd, (_event, payload: { rootPath?: unknown; name?: unknown }) =>
+    chatService.addWorkspace(
+      requireString(payload?.rootPath, 'rootPath'),
+      payload.name === undefined ? undefined : requireString(payload.name, 'name'),
+    ),
   )
   ipcMain.handle(
     DESKTOP_CHANNELS.workspaceRename,
     (_event, payload: { id?: unknown; name?: unknown }) =>
-      chatService.renameWorkspace(
+      chatService.editWorkspace(
         requireString(payload?.id, 'id'),
         requireString(payload?.name, 'name'),
       ),
+  )
+  ipcMain.handle(
+    DESKTOP_CHANNELS.workspaceEdit,
+    async (event, payload: { id?: unknown; name?: unknown; rootPath?: unknown }) => {
+      const { sender, senderFrame } = event
+      const id = requireString(payload?.id, 'id')
+      const rootPath = requireString(payload?.rootPath, 'rootPath')
+      if (!senderFrame || senderFrame !== sender.mainFrame || gates.has(sender) ||
+          pickedDirectories.get(sender) !== rootPath) {
+        throw new Error('请在任务结束后重新选择工作区目录')
+      }
+      const updated = await chatService.editWorkspace(id, requireString(payload.name, 'name'), rootPath)
+      pickedDirectories.delete(sender)
+      if (grants.get(sender)?.workspaceId === id) grants.delete(sender)
+      return updated
+    },
   )
   ipcMain.handle(DESKTOP_CHANNELS.workspaceDelete, (_event, payload: { id?: unknown }) =>
     chatService.deleteWorkspace(requireString(payload?.id, 'id')),
   )
 
+  ipcMain.handle(DESKTOP_CHANNELS.chatManageSession, async ({ sender, senderFrame }, id: unknown, action: SessionAction) => {
+    if (!senderFrame || senderFrame !== sender.mainFrame || gates.has(sender)) {
+      throw new Error('请在任务结束后管理对话')
+    }
+    const sessionId = requireString(id, 'id')
+    await chatService.manageSession(sessionId, action)
+    if ((action.type === 'delete' || action.type === 'archive') && grants.get(sender)?.sessionId === sessionId) {
+      grants.delete(sender)
+    }
+  })
   ipcMain.handle(DESKTOP_CHANNELS.chatListSessions, (_event, workspaceId: unknown) =>
     chatService.listSessions(
       typeof workspaceId === 'string' && workspaceId.length > 0 ? workspaceId : undefined,
@@ -51,27 +123,40 @@ export function registerIpcHandlers(): void {
   )
   ipcMain.handle(
     DESKTOP_CHANNELS.chatCreateSession,
-    (_event, input?: { title?: unknown; workspaceId?: unknown }) =>
-      chatService.createSession({
+    async ({ sender }, input?: { title?: unknown; workspaceId?: unknown; model?: unknown; fullAccess?: unknown }) => {
+      const grant = grants.get(sender)
+      const session = await chatService.createSession({
+        ...(typeof input?.model === 'string' ? { model: input.model } : {}),
         ...(typeof input?.title === 'string' ? { title: input.title } : {}),
         ...(typeof input?.workspaceId === 'string' && input.workspaceId.length > 0
           ? { workspaceId: input.workspaceId }
           : {}),
-      }),
+      })
+      if (grant && grants.get(sender) === grant) {
+        grants.delete(sender)
+        if (input?.fullAccess === true && grant.sessionId === null &&
+            grant.workspaceId === session.workspaceId && grant.root === session.workspaceRoot) {
+          grants.set(sender, { ...grant, sessionId: session.id })
+        }
+      }
+      return session
+    },
   )
-  ipcMain.handle(DESKTOP_CHANNELS.chatListMessages, (_event, sessionId: unknown) =>
-    chatService.listMessages(requireString(sessionId, 'sessionId')),
-  )
+  ipcMain.handle(DESKTOP_CHANNELS.chatListMessages, ({ sender }, sessionId: unknown) => {
+    if (grants.get(sender)?.sessionId !== sessionId) grants.delete(sender)
+    return chatService.listMessages(requireString(sessionId, 'sessionId'))
+  })
   ipcMain.handle(DESKTOP_CHANNELS.chatListModels, () => chatService.listModels())
-  ipcMain.handle(DESKTOP_CHANNELS.chatSetModel, (_event, payload: { sessionId?: unknown; model?: unknown }) =>
-    chatService.setSessionModel(
+  ipcMain.handle(DESKTOP_CHANNELS.chatSetModel, ({ sender }, payload: { sessionId?: unknown; model?: unknown }) => {
+    grants.delete(sender)
+    return chatService.setSessionModel(
       requireString(payload?.sessionId, 'sessionId'),
       requireString(payload?.model, 'model'),
-    ),
-  )
+    )
+  })
   ipcMain.handle(
     DESKTOP_CHANNELS.chatSendMessage,
-    async (event, payload: { sessionId?: unknown; prompt?: unknown }) => {
+    async (event, payload: { sessionId?: unknown; prompt?: unknown; mode?: unknown }) => {
       const { sender } = event
       if (!BrowserWindow.fromWebContents(sender) || !event.senderFrame || event.senderFrame !== sender.mainFrame) {
         throw new Error('无效的请求来源')
@@ -79,6 +164,10 @@ export function registerIpcHandlers(): void {
       if (gates.has(sender)) throw new Error('当前窗口已有运行中的任务')
       const sessionId = requireString(payload?.sessionId, 'sessionId')
       const prompt = requireString(payload?.prompt, 'prompt')
+      const mode = payload.mode ?? 'ask'
+      if (mode !== 'ask' && mode !== 'assist' && mode !== 'full') throw new Error('未知审批模式')
+      if (mode === 'full' && grants.get(sender)?.sessionId !== sessionId) throw new Error('完全访问权限已失效，请重新选择')
+      if (mode !== 'full') grants.delete(sender)
       const controller = new AbortController()
       const send = (data: DesktopChatEvent): void => {
         if (!controller.signal.aborted && !sender.isDestroyed()) sender.send(DESKTOP_CHANNELS.chatEvent, data)
@@ -93,7 +182,7 @@ export function registerIpcHandlers(): void {
       sender.once('did-start-loading', stop)
       sender.once('render-process-gone', stop)
       try {
-        return await chatService.sendMessage(sessionId, prompt, gate, send, controller.signal)
+        return await chatService.sendMessage(sessionId, prompt, gate, send, controller.signal, mode)
       } finally {
         gates.delete(sender)
         sender.removeListener('destroyed', stop)

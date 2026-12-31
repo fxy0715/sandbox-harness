@@ -11,16 +11,21 @@ const desktopApi: DesktopApi = {
   getAppInfo: (): Promise<DesktopAppInfo> => ipcRenderer.invoke(DESKTOP_CHANNELS.getAppInfo),
   listWorkspaces: () => ipcRenderer.invoke(DESKTOP_CHANNELS.workspaceList),
   pickWorkspaceDirectory: () => ipcRenderer.invoke(DESKTOP_CHANNELS.workspacePickDirectory),
-  addWorkspace: (rootPath) => ipcRenderer.invoke(DESKTOP_CHANNELS.workspaceAdd, { rootPath }),
+  addWorkspace: (rootPath, name) => ipcRenderer.invoke(DESKTOP_CHANNELS.workspaceAdd, { rootPath, name }),
+  editWorkspace: (id, name, rootPath) =>
+    ipcRenderer.invoke(DESKTOP_CHANNELS.workspaceEdit, { id, name, rootPath }),
   renameWorkspace: (id, name) =>
     ipcRenderer.invoke(DESKTOP_CHANNELS.workspaceRename, { id, name }),
   deleteWorkspace: (id) => ipcRenderer.invoke(DESKTOP_CHANNELS.workspaceDelete, { id }),
+  manageSession: (id, action) => ipcRenderer.invoke(DESKTOP_CHANNELS.chatManageSession, id, action),
   listSessions: (workspaceId) =>
     ipcRenderer.invoke(DESKTOP_CHANNELS.chatListSessions, workspaceId),
   createSession: (input) => ipcRenderer.invoke(DESKTOP_CHANNELS.chatCreateSession, input),
   listMessages: (sessionId) => ipcRenderer.invoke(DESKTOP_CHANNELS.chatListMessages, sessionId),
-  sendMessage: (sessionId, prompt) =>
-    ipcRenderer.invoke(DESKTOP_CHANNELS.chatSendMessage, { sessionId, prompt }),
+  setApprovalMode: (sessionId, mode, workspaceId) =>
+    ipcRenderer.invoke(DESKTOP_CHANNELS.setApprovalMode, { sessionId, mode, workspaceId }),
+  sendMessage: (sessionId, prompt, mode) =>
+    ipcRenderer.invoke(DESKTOP_CHANNELS.chatSendMessage, { sessionId, prompt, mode }),
   listModels: () => ipcRenderer.invoke(DESKTOP_CHANNELS.chatListModels),
   setSessionModel: (sessionId, model) =>
     ipcRenderer.invoke(DESKTOP_CHANNELS.chatSetModel, { sessionId, model }),

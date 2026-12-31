@@ -20,8 +20,11 @@ import {
 } from '../../llm/index.js'
 import { loadMySqlConfig, MySqlEventStore, type StoredMessage } from '../../session/index.js'
 import { createBuiltInToolRegistry } from '../../tools/index.js'
+import { chatTitle, isDefaultTitle } from './chat-title.js'
 import { ToolProjection, toolHistory, type ApprovalGate } from './tool-progress.js'
 import type {
+  ApprovalMode,
+  SessionAction,
   DesktopChatEvent,
   DesktopChatMessage,
   DesktopChatSession,
@@ -46,56 +49,80 @@ export class DesktopChatService {
   }
 
   async listWorkspaces(): Promise<DesktopWorkspace[]> {
-    let workspaces = await this.store.listWorkspaces()
-    if (workspaces.length === 0) {
-      const rootPath = await this.defaultWorkspacePath()
-      await this.store.createWorkspace({ name: basename(rootPath) || rootPath, rootPath })
-      workspaces = await this.store.listWorkspaces()
-    }
+    const workspaces = await this.store.listWorkspaces()
     return workspaces.map(toDesktopWorkspace)
   }
 
-  async addWorkspace(rootPath: string): Promise<DesktopWorkspace[]> {
+  async addWorkspace(rootPath: string, displayName?: string): Promise<DesktopWorkspace[]> {
     const normalized = await normalizeWorkspacePath(rootPath)
     const existing = await this.store.findWorkspaceByRoot(normalized)
     if (existing) {
       throw new Error(`该目录已添加为工作区：${existing.name}`)
     }
-    const name = (basename(normalized) || normalized).slice(0, 255)
+    if (normalized.length > 1024) throw new Error('工作区路径过长')
+    const name = displayName === undefined ? (basename(normalized) || normalized).slice(0, 255) : displayName.trim()
+    if (!name) throw new Error('工作区名称不能为空')
+    if (name.length > 255) throw new Error('工作区名称过长')
     await this.store.createWorkspace({ name, rootPath: normalized })
     return this.listWorkspaces()
   }
 
-  async renameWorkspace(id: string, name: string): Promise<DesktopWorkspace[]> {
+  async editWorkspace(id: string, name: string, rootPath?: string): Promise<DesktopWorkspace[]> {
     const value = name.trim()
     if (!value) throw new Error('工作区名称不能为空')
     if (value.length > 255) throw new Error('工作区名称过长')
     const workspace = await this.store.getWorkspace(id)
     if (!workspace) throw new Error('工作区不存在')
-    await this.store.renameWorkspace(id, value)
+    if (rootPath && rootPath !== workspace.rootPath) {
+      const normalized = await normalizeWorkspacePath(rootPath)
+      if (normalized.length > 1024) throw new Error('工作区路径过长')
+      await this.store.updateWorkspace(id, value, normalized)
+    } else {
+      await this.store.renameWorkspace(id, value)
+    }
     return this.listWorkspaces()
   }
 
   async deleteWorkspace(id: string): Promise<DesktopWorkspace[]> {
-    const workspaces = await this.store.listWorkspaces()
-    if (!workspaces.some((workspace) => workspace.id === id)) {
-      throw new Error('工作区不存在')
-    }
-    if (workspaces.length <= 1) {
-      throw new Error('至少保留一个工作区')
-    }
+    if (!(await this.store.getWorkspace(id))) throw new Error('工作区不存在')
     await this.store.deleteWorkspace(id)
     return this.listWorkspaces()
   }
 
   async listSessions(workspaceId?: string): Promise<DesktopChatSession[]> {
-    const sessions = workspaceId
-      ? await this.store.listSessionsByWorkspace(workspaceId)
-      : await this.store.listSessions()
-    return sessions.map(toDesktopSession)
+    const sessions = await this.store.listChatSessions(workspaceId)
+    const prompts = await this.store.firstUserPrompts(
+      sessions.filter((session) => !session.customTitle && isDefaultTitle(session.title)).map((session) => session.id),
+    )
+    return sessions.map((session) => ({
+      ...toDesktopSession(session, prompts.get(session.id)),
+      title: session.customTitle ?? chatTitle(session.title, prompts.get(session.id)),
+      pinned: session.pinned,
+      archived: session.archived,
+    }))
   }
 
-  async createSession(input?: { title?: string; workspaceId?: string }): Promise<DesktopChatSession> {
+  async manageSession(id: string, action: SessionAction): Promise<void> {
+    switch (action?.type) {
+      case 'rename': {
+        const title = typeof action.title === 'string' ? action.title.trim() : ''
+        if (!title || title.length > 255) throw new Error('对话名称需为 1 到 255 个字符')
+        return this.store.setSessionPreference(id, 'custom_title', title)
+      }
+      case 'pin':
+      case 'unpin':
+        return this.store.setSessionPreference(id, 'pinned', action.type === 'pin')
+      case 'archive':
+      case 'restore':
+        return this.store.setSessionPreference(id, 'archived', action.type === 'archive')
+      case 'delete':
+        return this.store.deleteSession(id)
+      default:
+        throw new Error('未知对话操作')
+    }
+  }
+
+  async createSession(input?: { title?: string; workspaceId?: string; model?: string }): Promise<DesktopChatSession> {
     const title = input?.title?.trim()
     let workspace: { id: string; rootPath: string } | null
     if (input?.workspaceId) {
@@ -108,11 +135,14 @@ export class DesktopChatService {
     }
     if (!workspace) throw new Error('工作区不存在')
 
+    if (input?.model && !listAvailableModels(this.env).includes(input.model)) {
+      throw new Error('Unsupported model')
+    }
     const session = await this.sessionService.create({
-      title: title && title.length > 0 ? title.slice(0, 255) : '新对话',
+      title: title && title.length > 0 ? title.slice(0, 255) : '新聊天',
       workspaceRoot: workspace.rootPath,
       workspaceId: workspace.id,
-      defaultModel: this.modelName(),
+      defaultModel: input?.model || this.modelName(),
     })
     return toDesktopSession(session)
   }
@@ -124,9 +154,11 @@ export class DesktopChatService {
     return [...transcript, ...tools].sort((a, b) => a.seq - b.seq)
   }
 
-  listModels(): { id: string; label: string }[] {
+  listModels(): { id: string; label: string; isDefault: boolean }[] {
+    const defaultModel = this.modelName()
     return listAvailableModels(this.env).map((id) => ({
       id,
+      isDefault: id === defaultModel,
       label: id === 'fake' ? 'fake (本地模拟)' : id,
     }))
   }
@@ -139,23 +171,34 @@ export class DesktopChatService {
     await this.store.updateSessionModel(sessionId, value)
     const session = await this.store.getSession(sessionId)
     if (!session) throw new Error('Session not found')
-    return toDesktopSession(session)
+    const prompts = await this.store.firstUserPrompts([sessionId])
+    return toDesktopSession(session, prompts.get(sessionId))
+  }
+
+  async sessionForApproval(sessionId: string): Promise<Session> {
+    const session = await this.store.getSession(sessionId)
+    if (!session) throw new Error('Session not found')
+    return session
   }
 
   async sendMessage(
     sessionId: string, prompt: string, approvals: ApprovalGate,
     onEvent: (event: DesktopChatEvent) => void, signal: AbortSignal,
+    mode: ApprovalMode = 'ask',
   ): Promise<DesktopChatMessage[]> {
     const text = prompt.trim()
     if (!text) throw new Error('Message is empty')
 
-    const session = await this.store.getSession(sessionId)
-    if (!session) throw new Error('Session not found')
+    const session = await this.sessionForApproval(sessionId)
 
     const model = session.defaultModel || this.modelName()
     const history = await this.buildHistory(sessionId)
     const progress = new ToolProjection()
     const emit = (event: HarnessEvent): void => {
+      if (event.type === 'message.appended' && !history.length && isDefaultTitle(session.title)
+        && (event.payload as { role: string }).role === 'user') {
+        onEvent({ type: 'session_title', sessionId, title: chatTitle(session.title, text) })
+      }
 
       if (event.type === 'model.delta') {
         const delta = event.payload as LlmStreamEvent
@@ -189,9 +232,12 @@ export class DesktopChatService {
       tools: this.tools,
       events: this.store,
       policy: 'workspaceWrite',
+      approvalMode: mode === 'assist' && model === 'fake' ? 'ask' : mode,
       systemPrompt: [
         'You are sandbox-harness, a local-first coding assistant. Stay inside the workspace.',
-        'Inspect before editing. File changes and shell commands require individual user approval.',
+        mode === 'full'
+          ? 'Inspect before editing. Only take actions needed for the user request. Confirm destructive changes.'
+          : 'Inspect before editing. File changes and shell commands require individual approval.',
         'Respect denials, do not retry denied actions, and report tool errors honestly.',
       ].join('\n'),
       approvalHandler: (request) => signal.aborted ? 'deny' : approvals.ask(session.workspaceRoot, request),
@@ -221,19 +267,6 @@ export class DesktopChatService {
 
   private modelName(): string {
     return resolveDefaultModel(this.env)
-  }
-
-  private async defaultWorkspacePath(): Promise<string> {
-    const workspace = this.env['SANDBOX_HARNESS_WORKSPACE']?.trim()
-    const candidate = workspace && workspace.length > 0 ? resolve(workspace) : process.cwd()
-    try {
-      const real = await realpath(candidate)
-      const info = await stat(real)
-      if (info.isDirectory()) return real
-    } catch {
-      // Fall back to the current working directory when the configured path is unavailable.
-    }
-    return process.cwd()
   }
 
   private async buildHistory(sessionId: string): Promise<LlmMessage[]> {
@@ -268,10 +301,12 @@ async function normalizeWorkspacePath(inputPath: string): Promise<string> {
   return real
 }
 
-function toDesktopSession(session: Session): DesktopChatSession {
+function toDesktopSession(session: Session, prompt?: string): DesktopChatSession {
   return {
     id: session.id,
-    title: session.title,
+    title: chatTitle(session.title, prompt),
+    archived: false,
+    pinned: false,
     workspaceRoot: session.workspaceRoot,
     workspaceId: session.workspaceId ?? '',
     defaultModel: session.defaultModel,

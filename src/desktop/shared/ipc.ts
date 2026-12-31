@@ -3,6 +3,7 @@
 
 export const DESKTOP_CHANNELS = {
   getAppInfo: 'desktop:app:get-info',
+  chatManageSession: 'desktop:chat:manage-session',
   chatListSessions: 'desktop:chat:list-sessions',
   chatCreateSession: 'desktop:chat:create-session',
   chatListMessages: 'desktop:chat:list-messages',
@@ -10,10 +11,12 @@ export const DESKTOP_CHANNELS = {
   chatListModels: 'desktop:chat:list-models',
   chatSetModel: 'desktop:chat:set-model',
   decideApproval: 'desktop:chat:decide-approval',
+  setApprovalMode: 'desktop:chat:set-approval-mode',
   chatEvent: 'desktop:chat:event',
   workspaceList: 'desktop:workspace:list',
   workspacePickDirectory: 'desktop:workspace:pick-directory',
   workspaceAdd: 'desktop:workspace:add',
+  workspaceEdit: 'desktop:workspace:edit',
   workspaceRename: 'desktop:workspace:rename',
   workspaceDelete: 'desktop:workspace:delete',
 } as const
@@ -29,17 +32,22 @@ export interface DesktopAppInfo {
   nodeVersion: string
 }
 
+export type ApprovalMode = 'ask' | 'assist' | 'full'
+
 export interface DesktopApi {
+  setApprovalMode(sessionId: string | null, mode: ApprovalMode, workspaceId?: string): Promise<boolean>
   getAppInfo(): Promise<DesktopAppInfo>
   listWorkspaces(): Promise<DesktopWorkspace[]>
   pickWorkspaceDirectory(): Promise<string | null>
-  addWorkspace(rootPath: string): Promise<DesktopWorkspace[]>
+  addWorkspace(rootPath: string, name?: string): Promise<DesktopWorkspace[]>
+  editWorkspace(id: string, name: string, rootPath: string): Promise<DesktopWorkspace[]>
   renameWorkspace(id: string, name: string): Promise<DesktopWorkspace[]>
   deleteWorkspace(id: string): Promise<DesktopWorkspace[]>
+  manageSession(id: string, action: SessionAction): Promise<void>
   listSessions(workspaceId?: string): Promise<DesktopChatSession[]>
-  createSession(input?: { title?: string; workspaceId?: string }): Promise<DesktopChatSession>
+  createSession(input?: { title?: string; workspaceId?: string; model?: string; fullAccess?: boolean }): Promise<DesktopChatSession>
   listMessages(sessionId: string): Promise<DesktopChatMessage[]>
-  sendMessage(sessionId: string, prompt: string): Promise<DesktopChatMessage[]>
+  sendMessage(sessionId: string, prompt: string, mode?: ApprovalMode): Promise<DesktopChatMessage[]>
   listModels(): Promise<DesktopModelOption[]>
   setSessionModel(sessionId: string, model: string): Promise<DesktopChatSession>
   decideApproval(id: string, decision: 'allow_once' | 'deny'): Promise<void>
@@ -47,6 +55,7 @@ export interface DesktopApi {
 }
 
 export interface DesktopModelOption {
+  isDefault?: boolean
   id: string
   label: string
 }
@@ -60,7 +69,13 @@ export interface DesktopWorkspace {
   updatedAt: string
 }
 
+export type SessionAction =
+  | { type: 'rename'; title: string }
+  | { type: 'pin' | 'unpin' | 'archive' | 'restore' | 'delete' }
+
 export interface DesktopChatSession {
+  pinned: boolean
+  archived: boolean
   id: string
   title: string
   workspaceRoot: string
@@ -89,6 +104,7 @@ export interface DesktopChatMessage {
 }
 
 export type DesktopChatEvent =
+  | { type: 'session_title'; sessionId: string; title: string }
   | { type: 'text_delta'; sessionId: string; text: string }
   | { type: 'reasoning_delta'; sessionId: string; text: string }
   | { type: 'tool_update'; sessionId: string; tool: DesktopTool }
@@ -96,6 +112,7 @@ export type DesktopChatEvent =
   | { type: 'run_finished'; sessionId: string; status: string; errorCode?: string }
 
 export interface DesktopApproval {
+  notice?: string
   id: string
   workspace: string
   name: string
@@ -106,7 +123,9 @@ export interface DesktopTool {
   id: string
   name: string
   args: string
-  state: 'pending' | 'waiting' | 'running' | 'denied' | 'failed' | 'completed' | 'interrupted'
+  autoApproved?: boolean
+  fullAccess?: boolean
+  state: 'pending' | 'reviewing' | 'waiting' | 'running' | 'denied' | 'failed' | 'completed' | 'interrupted'
   output?: string
   durationMs?: number
   truncated?: boolean
