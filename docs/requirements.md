@@ -157,6 +157,7 @@
 - [x] 构建与发布分离（`dist:desktop --publish never`，避免 CI 隐式发布缺少 GH_TOKEN 失败）
 - [x] 应用图标（`pnpm icon:generate` 生成 build/icon.png，exe / NSIS / dmg 生效）
 - [x] 自动更新端到端实测（0.0.0 打包产物对 v0.1.0 Release 检测 + 下载）
+- [x] 修复打包应用与 dev 实例单实例锁冲突（productName 分离 userData，v0.1.2）
 - [ ] 代码签名与公证（需购买证书后配置 `CSC_LINK` / `CSC_KEY_PASSWORD`）
 
 验收标准：
