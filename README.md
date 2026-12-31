@@ -1,5 +1,7 @@
 # sandbox-harness
 
+简体中文 | [English](./README.en.md)
+
 `sandbox-harness` 是一个本地优先的 AI Agent Harness，用于把大模型的推理与工具调用能力组织成可运行、可观察、可恢复的编码/自动化助手。项目同时作为验证 DeepSeek Harness（DSH）相关想法、插件与工作流的沙盒实验仓库。
 
 ## 文档
@@ -39,6 +41,7 @@ pnpm build       # 输出 dist/
 ├── AGENTS.md            # AI 协作入口与文档指针
 ├── LICENSE              # MIT License
 ├── README.md            # 项目说明
+├── README.en.md         # 英文说明
 ├── docs/
 │   ├── requirements.md  # 需求与里程碑验收
 │   ├── architecture.md  # 架构设计总览

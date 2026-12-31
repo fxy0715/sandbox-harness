@@ -11,7 +11,7 @@ sandbox-harness 是本地优先的 AI Agent Harness。
 - 系统分层、模块边界、领域与事件模型：`docs/architecture.md`
 - 修改某个模块前，读与 `src/` 同名的技术设计：`docs/tech/<module>.md`（`cli`、`core`、`llm`、`tools`、`sandbox`、`session`、`prompt`）
 - 技术取舍的原因：`docs/adr/`；出现难以回退或存在真实备选方案的决策时新增 ADR
-- 使用方式与当前状态：`README.md`
+- 使用方式与当前状态：`README.md`（中文）与 `README.en.md`（英文）
 
 ## 目录地图
 
@@ -33,7 +33,7 @@ MVP 阶段保持单包 `src/`；模块边界稳定后再拆 pnpm workspace，拆
 
 ## 开发约定
 
-- 代码、标识符、代码注释用英文；文档与对用户的回复用简体中文。
+- 代码、标识符、代码注释用英文；文档与对用户的回复用简体中文，`README.en.md` 是 `README.md` 的英文镜像。
 - 遵循架构不变量：显式状态机、只追加事件、最小权限、输出有界、错误可见。需要偏离时先改架构文档或写 ADR。
 - API Key 等凭据只从环境变量或凭据存储读取，不写入代码、日志、会话事件与前端可见字段。
 - 测试使用 fake LLM adapter / mock SSE server，确定性优先，不消耗真实 token。
@@ -45,5 +45,5 @@ MVP 阶段保持单包 `src/`；模块边界稳定后再拆 pnpm workspace，拆
 - 分层、模块边界、跨模块约定变化 → `docs/architecture.md`。
 - 模块内部设计变化 → `docs/tech/<module>.md`，并更新状态头（设计草案 / 实现中 / 已实现）与代码位置。
 - 决策存在真实取舍 → `docs/adr/NNNN-短标题.md`（背景、决策、后果）。
-- 使用方式、当前阶段变化 → `README.md`。
+- 使用方式、当前阶段变化 → `README.md` 与 `README.en.md` 同步更新。
 - 接口契约用 TS 类型、Zod schema 与测试表达，文档只引用，不复制大段代码。
