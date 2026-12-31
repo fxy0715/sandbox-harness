@@ -45,6 +45,7 @@ $env:SANDBOX_HARNESS_API_KEY = "<key>"; pnpm dev -- run --model <model> --policy
 $env:ONEROUTER_CMAIOT_API_KEY = "<key>"; pnpm dev -- run --model Auto "task"  # use cmaiot (default base URL https://onerouter.cmaiot.cn/v1)
 $env:SANDBOX_HARNESS_PROVIDER = "workbuddy"; $env:ONEROUTER_CMAIOT_API_KEY = "<key>"; pnpm dev -- run --model Auto "task"  # reuse WorkBuddy model list/URLs; key still comes from env
 $env:SANDBOX_HARNESS_MYSQL_USER = "root"; $env:SANDBOX_HARNESS_MYSQL_PASSWORD = "<password>"; pnpm db:init  # create MySQL database and tables
+pnpm icon:generate # regenerate the app icon in build/icon.png
 pnpm dev:desktop    # run Electron in dev mode (renderer HMR; main/preload changes rebuild and restart Electron)
 pnpm build:desktop  # build the desktop app only to out/
 pnpm start:desktop  # preview the desktop production build
@@ -54,7 +55,7 @@ pnpm dist:desktop   # build the Windows NSIS installer and latest.yml in release
 
 The scripts in `package.json` are the source of truth for commands.
 
-To publish the desktop app, bump `version` in `package.json`, commit, then create and push the matching `v*` tag:
+To publish the desktop app, bump `version` in `package.json`, commit, then create and push the matching `v*` tag (current: v0.1.0):
 
 ```powershell
 git tag v0.1.0
@@ -62,6 +63,8 @@ git push origin v0.1.0
 ```
 
 `.github/workflows/release.yml` verifies the tag matches the package version, runs `pnpm check`, builds the Windows installer, and creates a GitHub Release with the installer, blockmap, and `latest.yml`.
+
+Optional Windows code signing: set the `CSC_LINK` and `CSC_KEY_PASSWORD` environment variables (.pfx certificate); builds and the Release workflow sign automatically. Unsigned updates can be detected and downloaded, but the pre-install signature check will fail.
 
 ## Repository layout
 

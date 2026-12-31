@@ -43,6 +43,7 @@ $env:SANDBOX_HARNESS_API_KEY = "<key>"; pnpm dev -- run --model <model> --policy
 $env:ONEROUTER_CMAIOT_API_KEY = "<key>"; pnpm dev -- run --model Auto "任务"  # 使用 cmaiot（默认 Base URL https://onerouter.cmaiot.cn/v1）
 $env:SANDBOX_HARNESS_PROVIDER = "workbuddy"; $env:ONEROUTER_CMAIOT_API_KEY = "<key>"; pnpm dev -- run --model Auto "任务"  # 复用 WorkBuddy 的模型列表/地址；密钥需 env 提供
 $env:SANDBOX_HARNESS_MYSQL_USER = "root"; $env:SANDBOX_HARNESS_MYSQL_PASSWORD = "<password>"; pnpm db:init  # 创建 MySQL 库与表
+pnpm icon:generate # 重新生成应用图标 build/icon.png
 pnpm dev:desktop    # 启动 Electron 桌面端开发模式（renderer HMR；main/preload 变更自动重建并重启 Electron）
 pnpm build:desktop  # 仅构建桌面端到 out/
 pnpm start:desktop  # 预览桌面端生产构建
@@ -52,7 +53,7 @@ pnpm dist:desktop   # 生成 Windows NSIS 安装包与 latest.yml（release/）
 
 命令以 `package.json` 的 scripts 为准。
 
-发布桌面端：把 `package.json` 的 `version` 提升到新版本，提交后创建并推送对应的 `v*` tag，例如：
+发布桌面端：把 `package.json` 的 `version` 提升到新版本，提交后创建并推送对应的 `v*` tag（当前版本 v0.1.0）：
 
 ```powershell
 git tag v0.1.0
@@ -60,6 +61,8 @@ git push origin v0.1.0
 ```
 
 `.github/workflows/release.yml` 会检查 tag 与版本一致、运行 `pnpm check`、构建 Windows 安装包，并自动创建 GitHub Release 上传安装包、blockmap 与 `latest.yml`。
+
+可选的 Windows 代码签名：设置 `CSC_LINK` 与 `CSC_KEY_PASSWORD` 环境变量（证书 .pfx），构建与 Release workflow 会自动签名；未签名时更新可检测与下载，但安装前的签名校验会失败。
 
 ## 仓库结构
 

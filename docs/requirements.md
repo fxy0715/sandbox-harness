@@ -154,7 +154,9 @@
 - [ ] 桌面端与 Web 共享 React 渲染层组件与事件投影
 - [x] 桌面端打包配置与自动更新骨架（electron-builder NSIS + electron-updater）
 - [x] Release workflow（推送 `v*` tag 自动检查、构建并发布 GitHub Release）
-- [ ] 正式发布验证与完善（代码签名、应用图标、自动更新端到端实测）
+- [x] 应用图标（`pnpm icon:generate` 生成 build/icon.png，exe / NSIS / dmg 生效）
+- [x] 自动更新端到端实测（0.0.0 打包产物对 v0.1.0 Release 检测 + 下载）
+- [ ] 代码签名与公证（需购买证书后配置 `CSC_LINK` / `CSC_KEY_PASSWORD`）
 
 验收标准：
 
@@ -162,7 +164,7 @@
 - 桌面端通过 Application Layer 完成「新建会话 → 提问 → 流式事件 → 审批 → 工具结果 → 最终回答」，不复制 core 业务逻辑（G3、G4）。
 - 桌面端与 Web 共用同一套会话/事件契约与 React 组件，差异仅在传输适配层（见 [desktop.md](./tech/desktop.md)）。
 - `pnpm dist:desktop` 可生成 Windows NSIS 安装包与 `latest.yml`；打包产物 `release/win-unpacked/Sandbox Harness.exe` 可启动并进入桌面界面（当前使用默认图标、未签名）（G7）。
-- 自动更新只在打包模式下触发启动检查（`app.isPackaged`），开发/预览模式不检查；正式发布签名与自动更新端到端验证留待发布阶段。
+- 自动更新只在打包模式下触发启动检查（`app.isPackaged`），开发/预览模式不检查；0.0.0 打包产物实测可检测 v0.1.0 Release 并自动下载，未签名应用的安装环节受签名校验限制。
 
 ## 4. 待确认问题（Open Questions）
 

@@ -1,7 +1,7 @@
 # AGENTS.md
 
 sandbox-harness 是本地优先的 AI Agent Harness。
-当前 M2 已完成，并已落地桌面端对话 + 工作区管理 + MySQL 会话存储（M3 其他项待继续）：最小核心循环、真实模型 OpenAI-compatible SSE 适配器、写工具 / 编辑 / Shell、权限策略与审批流程、基础日志、Electron 桌面端聊天界面、模型切换、工作区管理（添加/切换/重命名/删除）与本地 MySQL 会话记录；文档为 Draft v0.1（待评审）。
+当前 M2 已完成，并已落地桌面端对话 + 工作区管理 + MySQL 会话存储与 v0.1.0 发布链路（M3 其他项待继续）：最小核心循环、真实模型 OpenAI-compatible SSE 适配器、写工具 / 编辑 / Shell、权限策略与审批流程、基础日志、Electron 桌面端聊天界面、模型切换、工作区管理（添加/切换/重命名/删除）、本地 MySQL 会话记录、应用图标（`pnpm icon:generate`）与 electron-builder 打包 / electron-updater 自动更新；文档为 Draft v0.1（待评审）。
 
 ## 文档地图
 
@@ -26,7 +26,7 @@ sandbox-harness 是本地优先的 AI Agent Harness。
 - `tests/` — 测试，按 `src/` 结构镜像
 - `docs/` — 需求、架构、模块技术设计与 ADR
 - `db/` — MySQL 建表 SQL（`mysql-schema.sql`）
-- `scripts/` — 文档校验与 `init-mysql.mjs`（`pnpm db:init`）
+- `scripts/` — 文档校验、`init-mysql.mjs`（`pnpm db:init`）与 `generate-icon.mjs`（`pnpm icon:generate` 生成 `build/icon.png`）
 
 MVP 阶段保持单包 `src/`；模块边界稳定后再拆 pnpm workspace，拆分目标见 `docs/architecture.md` 的“代码目录（演进目标）”。
 

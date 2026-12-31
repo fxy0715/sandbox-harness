@@ -92,9 +92,11 @@ src/desktop/
 - `pnpm start:desktop`：`electron-vite preview`，以生产构建预览桌面应用；不会自动热更新，修改代码后需重新 `pnpm build:desktop` 并重启。
 - `pnpm pack:desktop`：`pnpm build:desktop && electron-builder --dir`，生成未打包安装器的目录版 `release/win-unpacked/`，用于快速验证打包运行。
 - `pnpm dist:desktop`：`pnpm build:desktop && electron-builder`，生成 Windows NSIS 安装包 `release/Sandbox-Harness-Setup-<version>.exe`、`.blockmap` 与 `latest.yml`。
-- 打包配置见 `electron-builder.yml`：`appId: com.sandboxharness.desktop`、`productName: Sandbox Harness`、输出目录 `release/`（已忽略），Windows NSIS（可选安装路径、桌面快捷方式）、macOS dmg、Linux AppImage；`publish` 指向 GitHub `fxy0715/sandbox-harness`。当前使用 Electron 默认图标且未配置代码签名。
+- 打包配置见 `electron-builder.yml`：`appId: com.sandboxharness.desktop`、`productName: Sandbox Harness`、输出目录 `release/`（已忽略），Windows NSIS（可选安装路径、桌面快捷方式）、macOS dmg、Linux AppImage；`publish` 指向 GitHub `fxy0715/sandbox-harness`。
+- 应用图标：`build/icon.png`（1024x1024）由 `pnpm icon:generate`（`scripts/generate-icon.mjs`，纯 Node 逐像素生成 PNG）产出，electron-builder 自动转换为 exe / NSIS / dmg 图标。
+- 代码签名（可选，未配置时跳过）：Windows 通过环境变量 `CSC_LINK`（证书 .pfx 路径/URL 或 Base64）与 `CSC_KEY_PASSWORD` 提供；macOS 通过 `CSC_LINK` / `CSC_KEY_PASSWORD`（或 `APPLE_ID` 相关变量做公证）。设置后 electron-builder 在 `dist:desktop` 与 Release workflow 中自动签名，无需改配置。签名同时让 electron-updater 的更新签名校验通过；未签名时，Windows 上更新检测与下载正常，但安装前校验会失败。
 - 自动更新骨架：`src/desktop/main/updater.ts` 的 `setupAutoUpdater()` 只在 `app.isPackaged` 时启用；启动后调用 `autoUpdater.checkForUpdatesAndNotify()`，`autoDownload = true`、`autoInstallOnAppQuit = true`；日志只记录 `name/code/statusCode`，不输出响应体。开发模式与 `pnpm start:desktop`（未打包）不会触发更新检查。
-- 发布新版本的流程：提升 `package.json` 的 `version` → 执行 `pnpm dist:desktop` → 在 GitHub Releases 创建对应 tag 并上传安装包、`.blockmap` 与 `latest.yml`。自动更新的真实验证、代码签名与安装包图标留待正式发布阶段。
+- 发布新版本的流程：提升 `package.json` 的 `version` → 提交并推送匹配的 `v*` tag，`.github/workflows/release.yml` 自动检查、构建并发布 GitHub Release（安装包、`.blockmap` 与 `latest.yml`）。自动更新已用 0.0.0 打包产物对 v0.1.0 Release 实测（检测 + 下载），安装环节的签名校验待代码签名配置后完整验证。
 - 已提供 `.github/workflows/release.yml`：推送匹配 `package.json` 版本的 `v*` tag 时，在 Windows runner 上执行 `pnpm install --frozen-lockfile`、`pnpm check`、`pnpm dist:desktop`，并把安装包、`.blockmap` 与 `latest.yml` 发布为该 tag 的 GitHub Release（`permissions: contents: write`，使用 `GITHUB_TOKEN`）。tag 与版本不一致会直接失败；工作流只在推送 tag 时触发，普通分支 push 不会发布。
 - `pnpm build`：先 `tsc -p tsconfig.build.json` 输出核心 `dist/`，再执行 `electron-vite build` 输出桌面端 `out/`；`tsconfig.build.json` 排除 `src/desktop`，桌面端由 electron-vite 构建。
 - `pnpm typecheck` 覆盖核心、桌面端与 `electron.vite.config.ts`。
