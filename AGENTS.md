@@ -1,7 +1,7 @@
 # AGENTS.md
 
 sandbox-harness 是本地优先的 AI Agent Harness。
-当前处于 M1 起步阶段：已完成 M0 文档与脚手架，文档为 Draft v0.1（待评审），尚无可用 CLI。
+当前处于 M1 起步阶段：已完成 M0 文档与脚手架，并落地 Electron 桌面端架构脚手架；文档为 Draft v0.1（待评审），尚无可用 CLI 与业务桌面界面。
 
 ## 文档地图
 
@@ -9,7 +9,7 @@ sandbox-harness 是本地优先的 AI Agent Harness。
 
 - 需求范围、验收标准、里程碑：`docs/requirements.md`
 - 系统分层、模块边界、领域与事件模型：`docs/architecture.md`
-- 修改某个模块前，读与 `src/` 同名的技术设计：`docs/tech/<module>.md`（`cli`、`core`、`llm`、`tools`、`sandbox`、`session`、`prompt`）
+- 修改某个模块前，读与 `src/` 同名的技术设计：`docs/tech/<module>.md`（`cli`、`core`、`desktop`、`llm`、`tools`、`sandbox`、`session`、`prompt`）
 - 技术取舍的原因：`docs/adr/`；出现难以回退或存在真实备选方案的决策时新增 ADR
 - 使用方式与当前状态：`README.md`（中文）与 `README.en.md`（英文）
 
@@ -17,6 +17,7 @@ sandbox-harness 是本地优先的 AI Agent Harness。
 
 - `src/cli/` — 命令行入口、参数解析、事件渲染与审批交互
 - `src/core/` — 领域模型、事件模型、Agent Loop、权限策略、Application Layer（SessionService / RunService）
+- `src/desktop/` — Electron 桌面端：`main/`（生命周期、窗口、IPC adapter）、`preload/`（contextBridge 白名单 API）、`renderer/`（React UI）、`shared/`（IPC 契约与 DTO）
 - `src/llm/` — LLM 适配器接口与实现
 - `src/tools/` — 工具注册表与内置工具
 - `src/sandbox/` — 工作区路径边界与子进程执行
@@ -29,7 +30,7 @@ MVP 阶段保持单包 `src/`；模块边界稳定后再拆 pnpm workspace，拆
 
 ## 常用命令
 
-`package.json` 的 scripts 是命令的唯一来源。提交前运行 `pnpm check`（typecheck + 单测 + 文档校验）；单独校验文档用 `pnpm docs:check`；构建用 `pnpm build`。
+`package.json` 的 scripts 是命令的唯一来源。提交前运行 `pnpm check`（typecheck + 单测 + 文档校验）；单独校验文档用 `pnpm docs:check`；`pnpm build` 构建核心（`dist/`）与桌面端（`out/`）；桌面端开发用 `pnpm dev:desktop`，预览生产构建用 `pnpm start:desktop`。
 
 ## 开发约定
 
@@ -37,6 +38,7 @@ MVP 阶段保持单包 `src/`；模块边界稳定后再拆 pnpm workspace，拆
 - 遵循架构不变量：显式状态机、只追加事件、最小权限、输出有界、错误可见。需要偏离时先改架构文档或写 ADR。
 - API Key 等凭据只从环境变量或凭据存储读取，不写入代码、日志、会话事件与前端可见字段。
 - 测试使用 fake LLM adapter / mock SSE server，确定性优先，不消耗真实 token。
+- Electron 安全边界：renderer 运行在 `contextIsolation` + `sandbox` 下且禁用 Node；只能通过 preload 的 `window.desktop` 白名单 API 访问 main；业务规则放 `src/core/`，main/preload 只做适配；IPC 通道与 DTO 由 `src/desktop/shared/ipc.ts` 统一声明。
 
 ## 文档与代码同步
 

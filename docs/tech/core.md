@@ -9,7 +9,7 @@
 - 领域模型与事件模型：接口定义见架构文档 §3，本模块负责落地实现与校验。
 - Agent Loop：驱动模型调用与工具执行，处理取消、预算与终止条件。
 - 权限策略：工具副作用等级与审批判定；路径校验与进程执行见 [sandbox.md](./sandbox.md)。
-- Application Layer（SessionService、RunService）归入本模块；CLI 与 Web 共用同一套会话服务和 Agent Loop。
+- Application Layer（SessionService、RunService）归入本模块；CLI、Web 与桌面端共用同一套会话服务和 Agent Loop。
 
 ## 2. Agent Loop
 

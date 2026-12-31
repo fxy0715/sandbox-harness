@@ -25,5 +25,5 @@ sandbox-harness resume <session-id> [prompt...]
 ## 3. 约定
 
 - CLI 只负责参数解析、事件渲染与审批交互；会话、运行与权限策略由 `src/core/` 提供。
-- 事件到终端输出的映射保持单向投影，不修改事件内容；后续 Web UI 复用同一 Application Layer。
+- 事件到终端输出的映射保持单向投影，不修改事件内容；后续 Web UI 与桌面端复用同一 Application Layer。
 - 以 `pnpm dev -- run --model fake <prompt>` 作为 M1 的 mock 模式验收入口，不需要真实 API Key。

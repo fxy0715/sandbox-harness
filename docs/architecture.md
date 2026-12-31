@@ -1,7 +1,7 @@
 # sandbox-harness 架构设计
 
 > - 文档状态：Draft v0.1（待评审）
-> - 更新日期：2026-12-30
+> - 更新日期：2026-12-31
 > - 适用范围：sandbox-harness 最小可用版本（MVP）及后续演进
 > - 相关文档：[需求文档](./requirements.md) · [模块技术文档](./tech/) · [AGENTS.md](../AGENTS.md)
 
@@ -10,7 +10,7 @@
 ## 1. 设计原则
 
 1. **显式状态机**：一次运行（Run）的状态由事件驱动，可从事件日志重建。
-2. **单核多入口**：CLI 与 Web 共用同一个会话服务和 Agent Loop，不复制业务逻辑。
+2. **单核多入口**：CLI、Web 与桌面端（Electron）共用同一个会话服务和 Agent Loop，不复制业务逻辑。
 3. **工具默认最小权限**：工具声明只读/副作用等级，执行前统一经过权限策略。
 4. **错误可见，不伪造成功**：工具失败、模型失败、权限拒绝都以结构化事件呈现，并把可恢复错误反馈给模型。
 5. **输出有界**：所有工具输出、上下文和重试次数都有上限，防止内存和 token 爆炸。
@@ -21,7 +21,7 @@
 
 ```text
 ┌──────────────────────────────┐
-│        CLI / Web UI          │
+│    CLI / Web / Desktop UI    │
 │  输入 · 流式展示 · 审批弹窗   │
 └──────────────┬───────────────┘
                │ 命令 / 事件（SSE 或本地调用）
@@ -55,7 +55,7 @@
 
 | 组件 | 职责 |
 |---|---|
-| CLI / Web UI | 接收用户输入，展示流式文本、工具状态、审批请求；不承载核心业务规则 |
+| CLI / Web / Desktop UI | 接收用户输入，展示流式文本、工具状态、审批请求；不承载核心业务规则 |
 | Application Layer | 创建/恢复会话与运行，协调事件分发，校验请求 |
 | Agent Loop | 驱动模型调用与工具执行的循环，处理取消、预算、终止条件 |
 | Prompt & Context | 按稳定顺序组装提示词与历史，压缩/裁剪超预算内容，统计 token |
@@ -65,7 +65,7 @@
 | Event Store | 追加写事件日志，SQLite 存索引/元数据，支持重放与投影 |
 | Extension / MCP | 通过 MCP 发现与调用外部工具，将结果转换为统一事件 |
 
-单包阶段 Application Layer（SessionService、RunService）归入核心模块 `src/core/`；CLI 入口位于 `src/cli/`，后续拆 workspace 时分别迁入 `packages/core/` 与 `apps/cli/`。
+单包阶段 Application Layer（SessionService、RunService）归入核心模块 `src/core/`；CLI 入口位于 `src/cli/`，桌面端入口位于 `src/desktop/`，后续拆 workspace 时分别迁入 `packages/core/`、`apps/cli/` 与 `apps/desktop/`。
 
 ## 3. 核心领域模型
 
@@ -200,12 +200,12 @@ type EventType =
 | 模型接入 | OpenAI 官方 SDK 或轻量 fetch 封装 | 先实现 OpenAI-compatible SSE 适配器 |
 | Agent Loop | 自研状态机 | 不引入 LangChain/CrewAI 等重框架 |
 | 本地服务 | Fastify 或 Hono | Web 模式下提供 HTTP + SSE |
-| 前端 | React + Vite + TypeScript | 流式聊天、工具卡片、审批弹窗、diff 预览 |
+| 前端 | React + Vite + TypeScript | Web 与桌面 renderer 共用 UI 组件：流式聊天、工具卡片、审批弹窗、diff 预览 |
+| 桌面端 | Electron + electron-vite（Vite + React） | 桌面入口位于 `src/desktop/`，详见 [desktop.md](./tech/desktop.md) |
 | 持久化 | JSONL + SQLite（better-sqlite3） | 事件日志以 JSONL 为准，SQLite 做索引 |
 | MCP | `@modelcontextprotocol/sdk` | 标准协议接入外部工具 |
 | 日志 | pino | 结构化日志，敏感字段脱敏 |
-| 测试 | Vitest + Playwright | 核心单测、mock LLM 集成测试、前端 E2E |
-| 桌面化（后续） | Electron 或 Tauri | MVP 先 Web/CLI |
+| 测试 | Vitest + Playwright | 核心单测、mock LLM 集成测试、前端与桌面端 E2E |
 
 > 选型理由：MVP 优先迭代速度和调试体验。Python 生态也可行，但本项目暂以 TypeScript 为准。
 
@@ -236,6 +236,10 @@ sandbox-harness resume <session-id> [prompt...]
 
 路径与格式在实现前通过 ADR 固化；所有接口本地鉴权（随机令牌）且默认只监听 `127.0.0.1`。
 
+### 5.3 桌面端（Electron，脚手架阶段）
+
+单包阶段位于 `src/desktop/`，按 Electron 三进程划分：`main/`（生命周期、窗口与 IPC adapter）、`preload/`（contextBridge 白名单 API）、`renderer/`（React UI，沙箱化），共享契约在 `shared/`。桌面端是薄壳，业务规则与权限策略复用 `src/core/`，IPC 契约与安全默认值见 [desktop.md](./tech/desktop.md)；后续拆 workspace 时迁入 `apps/desktop/`。
+
 ## 6. 前端交互（后续阶段）
 
 - 会话侧栏：新建、置顶、搜索、重命名、删除
@@ -244,7 +248,7 @@ sandbox-harness resume <session-id> [prompt...]
 - 文件改动：Diff 预览（Monaco 或轻量 diff 组件），支持跳转到文件
 - 失败恢复：显示错误分类与重试按钮；中断会话在顶部提示「已中断」
 
-MVP 阶段以上仅实现 CLI，Web 端在核心 Loop 稳定后再接入同一 Application Layer。
+MVP 阶段以上仅实现 CLI，Web 端与桌面端在核心 Loop 稳定后再接入同一 Application Layer；桌面端当前只落地 Electron 壳与渲染层脚手架，不包含业务界面。
 
 ## 7. 安全与可观测性
 
@@ -262,7 +266,7 @@ MVP 阶段以上仅实现 CLI，Web 端在核心 Loop 稳定后再接入同一 A
 | 集成测试 | Vitest + mock OpenAI SSE server | 流式解析、工具调用拼接、工具失败回填、取消、超时、usage |
 | 沙箱测试 | Vitest | Windows 绝对路径/大小写/符号链接/UNC；子进程超时与孤儿清理 |
 | 恢复测试 | Vitest | 中断在模型流、工具执行、审批等待等状态后的恢复行为 |
-| 端到端 | Playwright（Web 阶段） | 新建会话→提问→审批→工具结果→最终回答 |
+| 端到端 | Playwright（Web 阶段，桌面端后续沿用） | 新建会话→提问→审批→工具结果→最终回答 |
 
 原则：模型用 fake adapter/mock server 固定输出，保证测试确定性且不消耗真实 token。
 
@@ -273,7 +277,8 @@ sandbox-harness/
 ├── apps/
 │   ├── cli/              # 命令行入口（MVP）
 │   ├── server/           # HTTP + SSE（后续）
-│   └── web/              # 浏览器 UI（后续）
+│   ├── web/              # 浏览器 UI（后续）
+│   └── desktop/          # Electron 桌面端（脚手架已先行，后续迁入）
 ├── packages/
 │   ├── core/             # Agent Loop、事件模型、权限策略
 │   ├── llm/              # OpenAI-compatible 适配器与统一事件
@@ -288,7 +293,7 @@ sandbox-harness/
 └── README.md
 ```
 
-MVP 可先放在单包 `src/` 下按模块分目录，边界稳定后再拆 workspace 包。当前 M0 已完成单包脚手架，M1 从 `src/cli/` 提供最小 CLI；模块源码、模块技术文档与状态如下：
+MVP 可先放在单包 `src/` 下按模块分目录，边界稳定后再拆 workspace 包。当前 M0 已完成单包脚手架，M1 从 `src/cli/` 提供最小 CLI，桌面端 Electron 壳已在 `src/desktop/` 落地脚手架；模块源码、模块技术文档与状态如下：
 
 | 模块 | 源码目录 | 技术文档 | 当前状态 |
 |---|---|---|---|
@@ -299,6 +304,7 @@ MVP 可先放在单包 `src/` 下按模块分目录，边界稳定后再拆 work
 | session（事件存储、恢复与投影） | `src/session/` | [session.md](./tech/session.md) | 设计草案（M1、M3） |
 | prompt（上下文组装与压缩） | `src/prompt/` | [prompt.md](./tech/prompt.md) | 设计草案（M1、M4） |
 | cli（命令行入口：参数解析、事件渲染、审批交互） | `src/cli/` | [cli.md](./tech/cli.md) | 设计草案（M1 最小 CLI，M2 交互增强） |
+| desktop（Electron 壳：主进程、preload、React renderer、IPC 契约） | `src/desktop/` | [desktop.md](./tech/desktop.md) | 实现中（脚手架已落地，业务接入与打包待后续里程碑） |
 
 ## 10. 参考资料
 

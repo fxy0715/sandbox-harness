@@ -1,7 +1,7 @@
 # sandbox-harness 需求文档
 
 > - 文档状态：Draft v0.1（待评审）
-> - 更新日期：2026-12-30
+> - 更新日期：2026-12-31
 > - 适用范围：sandbox-harness 最小可用版本（MVP）及后续演进
 > - 相关文档：[架构设计](./architecture.md) · [模块技术文档](./tech/) · [AGENTS.md](../AGENTS.md)
 
@@ -56,7 +56,7 @@
 
 - 在 `engines.node` 允许的 Node 版本（22.12+ 或 24+）与 pnpm 10 下执行 `pnpm check` 通过（TypeScript 类型检查 + 脚手架冒烟测试 + 文档校验）。
 - 执行 `pnpm build` 成功输出 `dist/`。
-- `src/` 存在与 `docs/tech/` 一一对应的模块入口（六个核心模块 + 为 M1 预留的 CLI 入口 `src/cli/`）；测试位于 `tests/` 并镜像源码结构。
+- `src/` 存在与 `docs/tech/` 一一对应的模块入口（六个核心模块、`src/cli/` 与 `src/desktop/`）；测试位于 `tests/` 并镜像源码结构。
 - README、AGENTS.md、需求、架构与技术文档之间的相对链接有效，文档状态与里程碑勾选符合实际。
 - 本阶段只交付文档与工具链，不包含业务功能实现。
 
@@ -140,6 +140,22 @@
 - 插件可以完成安装、启用、停用、卸载的完整生命周期，状态持久化并有开发者文档（G6）。
 - 指标覆盖每轮 token 用量、首字延迟、总耗时、工具耗时分布、重试次数与失败分类；可选 OpenTelemetry trace 构成 run → model call → tool call 的 span 树。
 - 在约定的目标平台上完成打包与跨平台验证，构建、测试文档保持有效（G7）。
+
+### M6：桌面端（Electron）
+
+交付项：
+
+- [x] Electron 桌面端架构脚手架（main/preload/renderer 分层、IPC 契约、安全默认值与 electron-vite 构建）
+- [ ] 桌面端接入 Application Layer（会话、运行、事件流与审批）
+- [ ] 桌面端与 Web 共享 React 渲染层组件与事件投影
+- [ ] 桌面端打包分发（首版 Windows，后续跨平台）
+
+验收标准：
+
+- 执行 `pnpm build` 同时产出核心 `dist/` 与桌面端 `out/`；执行 `pnpm dev:desktop` 可启动最小桌面窗口。窗口启用 `contextIsolation` 与 `sandbox`、关闭 `nodeIntegration`，renderer 只能通过 preload 白名单 API 与 main 通信（G4、G7）。
+- 桌面端通过 Application Layer 完成「新建会话 → 提问 → 流式事件 → 审批 → 工具结果 → 最终回答」，不复制 core 业务逻辑（G3、G4）。
+- 桌面端与 Web 共用同一套会话/事件契约与 React 组件，差异仅在传输适配层（见 [desktop.md](./tech/desktop.md)）。
+- 完成桌面端打包（目标平台首版 Windows），并对打包产物做一次启动冒烟验证（G7）。
 
 ## 4. 待确认问题（Open Questions）
 

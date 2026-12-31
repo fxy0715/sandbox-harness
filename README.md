@@ -8,16 +8,17 @@
 
 - [需求文档（Draft v0.1）](./docs/requirements.md) — 背景、目标、里程碑与验收标准
 - [架构设计（Draft v0.1）](./docs/architecture.md) — 分层、领域模型与跨模块约定
-- [模块技术文档](./docs/tech/) — 与 `src/` 模块（六个核心模块 + CLI）一一对应的技术设计
+- [模块技术文档](./docs/tech/) — 与 `src/` 模块（六个核心模块 + CLI + 桌面端）一一对应的技术设计
 - [AGENTS.md](./AGENTS.md) — AI 协作入口、目录地图与文档同步规则
 
 ## 当前状态
 
-项目处于 **M0 完成、M1 待开始** 阶段；需求与架构文档为 Draft v0.1，待评审：
+项目处于 **M0 完成、M1 待开始** 阶段，并已先行搭建 Electron 桌面端架构脚手架；需求与架构文档为 Draft v0.1，待评审：
 
 - 已建立需求、架构、模块技术文档与 AI 导航
 - 已落地 pnpm + TypeScript + Vitest 单包脚手架、文档校验脚本与 CI 配置
-- `src/` 目前只有六个核心模块与 CLI 入口占位，尚未实现 CLI、Agent Loop 等可运行功能
+- 已落地 Electron 桌面端脚手架：`src/desktop/`（main / preload / renderer / shared）、electron-vite 构建与安全默认值
+- `src/cli/` 与核心模块目前只有入口占位，尚未实现 CLI、Agent Loop 等核心功能；桌面端当前仅为占位界面
 - 后续实现按[需求文档](./docs/requirements.md)中的里程碑推进，并同步更新文档
 
 ## 开发
@@ -29,7 +30,10 @@ pnpm install
 pnpm check       # 类型检查 + 单元测试 + 文档校验
 pnpm docs:check  # 仅校验文档链接与模块映射
 pnpm test:watch  # 监听模式跑测试
-pnpm build       # 输出 dist/
+pnpm build       # 构建核心到 dist/ 与桌面端到 out/
+pnpm dev:desktop    # 启动 Electron 桌面端开发模式
+pnpm build:desktop  # 仅构建桌面端到 out/
+pnpm start:desktop  # 预览桌面端生产构建
 ```
 
 命令以 `package.json` 的 scripts 为准。
@@ -42,13 +46,16 @@ pnpm build       # 输出 dist/
 ├── LICENSE              # MIT License
 ├── README.md            # 项目说明
 ├── README.en.md         # 英文说明
+├── electron.vite.config.ts  # 桌面端 electron-vite 配置
 ├── docs/
 │   ├── requirements.md  # 需求与里程碑验收
 │   ├── architecture.md  # 架构设计总览
-│   └── tech/            # 六个核心模块与 CLI 的技术设计
+│   └── tech/            # 六个核心模块、CLI 与桌面端的技术设计
 ├── scripts/
 │   └── check-docs.mjs   # 文档链接与模块映射校验
-├── src/                 # 单包源码（当前为模块入口占位）
+├── src/                 # 单包源码
+│   ├── desktop/         # Electron main / preload / React renderer / shared IPC 契约
+│   └── ...              # 核心模块与 CLI 入口占位
 ├── tests/               # 测试（当前为脚手架冒烟测试）
 ├── package.json
 ├── pnpm-lock.yaml
@@ -72,6 +79,7 @@ pnpm build       # 输出 dist/
 - [ ] M3 持久化与 Web UI
 - [ ] M4 上下文与扩展
 - [ ] M5 增强与隔离
+- [ ] M6 桌面端（Electron）
 
 ## 许可证
 
