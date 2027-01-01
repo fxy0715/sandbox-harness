@@ -60,6 +60,8 @@ pnpm dist:desktop   # build the Windows NSIS installer and latest.yml in release
 
 The scripts in `package.json` are the source of truth for commands.
 
+Local credentials can live in `.env` at the project root (gitignored): `pnpm dev`, `pnpm serve`, `pnpm db:init` and the desktop launch wrapper load it automatically (MySQL settings, model keys, etc.), so there is no need to set variables by hand each time; existing environment variables take precedence over `.env`.
+
 To publish the desktop app, bump `version` in `package.json`, commit, then create and push the matching `v*` tag (current: v0.1.4):
 
 ```powershell

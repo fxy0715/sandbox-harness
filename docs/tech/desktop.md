@@ -91,9 +91,9 @@ src/desktop/
 
 技术栈：Electron 45 + electron-vite 6 + Vite 8 + React 19 + TypeScript。
 
-- `pnpm dev:desktop`：`electron-vite dev` 开发模式，启动 Vite dev server 与 Electron；main 通过 `ELECTRON_RENDERER_URL` 加载 renderer。renderer 变更走 Vite HMR；main / preload（包括其引用的 `src/core`、`src/llm`、`src/session` 等源码）变更会触发重建并自动重启 Electron，适合开发与功能迭代。
+- `pnpm dev:desktop`：经 `scripts/run-desktop.mjs` 包装的 `electron-vite dev` 开发模式（包装器清除 `ELECTRON_RUN_AS_NODE`——被 DeepSeek Harness 终端注入时 Electron 会以纯 Node 模式启动，导致 `import { BrowserWindow } from 'electron'` 失败——并加载根目录 `.env`，无 `.env` 时仅用环境变量），启动 Vite dev server 与 Electron；main 通过 `ELECTRON_RENDERER_URL` 加载 renderer。renderer 变更走 Vite HMR；main / preload（包括其引用的 `src/core`、`src/llm`、`src/session` 等源码）变更会触发重建并自动重启 Electron，适合开发与功能迭代。
 - `pnpm build:desktop`：`electron-vite build`，输出到 `out/`（已忽略）：`out/main/index.js`、`out/preload/index.cjs`、`out/renderer/index.html` 与静态资源。
-- `pnpm start:desktop`：`electron-vite preview`，以生产构建预览桌面应用；不会自动热更新，修改代码后需重新 `pnpm build:desktop` 并重启。
+- `pnpm start:desktop`：同样经 `scripts/run-desktop.mjs` 包装的 `electron-vite preview`，以生产构建预览桌面应用；不会自动热更新，修改代码后需重新 `pnpm build:desktop` 并重启。
 - `pnpm pack:desktop`：`pnpm build:desktop && electron-builder --dir`，生成未打包安装器的目录版 `release/win-unpacked/`，用于快速验证打包运行。
 - `pnpm dist:desktop`：`pnpm build:desktop && electron-builder --publish never`，生成 Windows NSIS 安装包 `release/Sandbox-Harness-Setup-<version>.exe`、`.blockmap` 与 `latest.yml`；显式 `--publish never` 禁用 git tag 触发的隐式发布（上传由 Release workflow 用内置 `GITHUB_TOKEN` 完成），本地与 CI 都不会要求 `GH_TOKEN`。
 - 打包配置见 `electron-builder.yml`：`appId: com.sandboxharness.desktop`、`productName: Sandbox Harness`、输出目录 `release/`（已忽略），Windows NSIS（可选安装路径、桌面快捷方式）、macOS dmg、Linux AppImage；`publish` 指向 GitHub `fxy0715/sandbox-harness`。

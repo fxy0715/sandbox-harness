@@ -58,6 +58,8 @@ pnpm dist:desktop   # 生成 Windows NSIS 安装包与 latest.yml（release/）
 
 命令以 `package.json` 的 scripts 为准。
 
+本地凭据可写入项目根目录的 `.env`（已被 `.gitignore` 忽略）：`pnpm dev`、`pnpm serve`、`pnpm db:init` 与桌面端启动脚本会自动读取该文件（`SANDBOX_HARNESS_MYSQL_*`、模型密钥等），无需每次手动设置环境变量；已存在的环境变量优先于 `.env`。
+
 发布桌面端：把 `package.json` 的 `version` 提升到新版本，提交后创建并推送对应的 `v*` tag（当前版本 v0.1.4）：
 
 ```powershell
