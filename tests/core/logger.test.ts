@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createJsonLogger, redactSensitive, summarizeValue } from '../../src/core/index.js'
 
 describe('structured logger and redaction', () => {
-  it('redacts sensitive keys and token patterns recursively', () => {
+it('redacts sensitive keys and token patterns recursively', () => {
     const lines: string[] = []
     const logger = createJsonLogger({
       write: (line) => lines.push(line),
@@ -16,7 +16,7 @@ describe('structured logger and redaction', () => {
       nested: {
         authorization: 'Bearer abc.def.ghi',
         password: 'hunter2',
-        note: 'token Bearer xyz.123 and sk-another-secret',
+        note: 'token Bearer xyz.123, sk-another-secret and tok_wrHI6M3EfMClGA8SK',
       },
       usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
       ok: true,
@@ -28,6 +28,7 @@ describe('structured logger and redaction', () => {
     expect(output).not.toContain('hunter2')
     expect(output).not.toContain('xyz.123')
     expect(output).not.toContain('sk-another-secret')
+    expect(output).not.toContain('tok_wrHI6M3EfMClGA8SK')
     expect(JSON.parse(output)).toMatchObject({
       level: 'info',
       event: 'tool.completed',
@@ -47,5 +48,6 @@ describe('structured logger and redaction', () => {
     expect(summary.length).toBeLessThanOrEqual(60)
     expect(summary.endsWith('...')).toBe(true)
     expect(redactSensitive('Bearer secret-value')).toBe('Bearer [REDACTED]')
+    expect(redactSensitive('key tok_abc123456 end')).toBe('key [REDACTED] end')
   })
 })

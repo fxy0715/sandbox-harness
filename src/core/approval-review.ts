@@ -19,6 +19,8 @@ async function locallySafe(root: string, call: ToolCall): Promise<boolean> {
   const args = call.arguments as Record<string, unknown> | null
   if (!args || typeof args !== 'object') return false
   if (call.name === 'run_shell') {
+    // Exact-match allowlist on purpose: parameterized commands (e.g. "Get-ChildItem -Name")
+    // are deliberately rejected so a prompt-injected flag can never widen the blast radius.
     const commands = process.platform === 'win32'
       ? ['pwd', 'Get-Location', 'Get-ChildItem', 'Get-Date']
       : ['pwd', 'ls', 'ls -la']

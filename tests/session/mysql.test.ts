@@ -63,6 +63,8 @@ describeMySql('MySqlEventStore integration', () => {
 
     expect((await store.firstUserPrompts([sessionId])).get(sessionId)).toBe('hello mysql')
     const messages = await events.listMessages(sessionId)
+    // firstUserPrompts reads JSON_EXTRACT(content, '$[0].text'); lock the stored shape.
+    expect(messages[0]?.content).toEqual([{ type: 'text', text: 'hello mysql' }])
     expect(messages.map((message) => message.role)).toEqual([
       'user',
       'assistant',

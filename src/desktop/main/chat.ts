@@ -94,12 +94,15 @@ export class DesktopChatService {
     const prompts = await this.store.firstUserPrompts(
       sessions.filter((session) => !session.customTitle && isDefaultTitle(session.title)).map((session) => session.id),
     )
-    return sessions.map((session) => ({
-      ...toDesktopSession(session, prompts.get(session.id)),
-      title: session.customTitle ?? chatTitle(session.title, prompts.get(session.id)),
-      pinned: session.pinned,
-      archived: session.archived,
-    }))
+    return sessions.map((session) => {
+      const prompt = prompts.get(session.id)
+      return {
+        ...toDesktopSession(session, prompt),
+        title: session.customTitle ?? chatTitle(session.title, prompt),
+        pinned: session.pinned,
+        archived: session.archived,
+      }
+    })
   }
 
   async manageSession(id: string, action: SessionAction): Promise<void> {
@@ -232,6 +235,8 @@ export class DesktopChatService {
       tools: this.tools,
       events: this.store,
       policy: 'workspaceWrite',
+      // 'fake' replies are scripted and never emit the literal LOW verdict, so assist
+      // mode would always degrade to a manual review; skip the review call entirely.
       approvalMode: mode === 'assist' && model === 'fake' ? 'ask' : mode,
       systemPrompt: [
         'You are sandbox-harness, a local-first coding assistant. Stay inside the workspace.',

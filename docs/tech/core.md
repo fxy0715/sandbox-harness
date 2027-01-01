@@ -25,7 +25,7 @@
 
 - `src/core/policy.ts`：`readOnly` 策略拒绝非只读工具（`PERMISSION_DENIED`）；`workspaceWrite` 策略对写工具与 Shell 返回 `ask`。
 - 审批流程：`tool.requested` 后按策略判定；`ask` 时写入 `approval.requested`、调用 `ApprovalHandler`、写入 `approval.resolved`；批准后继续执行，拒绝（含未配置 handler）以 `USER_DENIED` 错误结果回填模型且不执行工具；`workspaceWrite` 之外的策略拒绝以 `PERMISSION_DENIED` 回填。
-- `src/core/logger.ts`：JSON 行日志，按键名（API Key / Authorization / password / secret / access token 等）与字符串模式（`Bearer ...`、`sk-...`）脱敏；Agent Loop 记录 `model.completed`（usage）、`tool.completed`（耗时、isError、truncated、exitCode）与 `run.*`。
+- `src/core/logger.ts`：JSON 行日志，按键名（API Key / Authorization / password / secret / access token 等）与字符串模式（`Bearer ...`、`sk-...`、`tok_...`）脱敏；Agent Loop 记录 `model.completed`（usage）、`tool.completed`（耗时、isError、truncated、exitCode）与 `run.*`。
 - `AgentRunResult` 增加聚合 `usage` 与 `conversation`；`AgentRunInput.history` 支持交互式多轮上下文；`onEvent` 钩子供 CLI / UI 渲染事件。
 
 ## 2. Agent Loop

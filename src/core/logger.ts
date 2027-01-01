@@ -9,6 +9,7 @@ export interface Logger {
 const SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [REDACTED]'],
   [/\bsk-[A-Za-z0-9_-]{8,}\b/g, '[REDACTED]'],
+  [/\btok_[\w-]+/gi, '[REDACTED]'],
 ]
 
 function isSensitiveKey(key: string): boolean {
