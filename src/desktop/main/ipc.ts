@@ -2,11 +2,11 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 
 import { DESKTOP_CHANNELS, type DesktopAppInfo, type DesktopChatEvent, type SessionAction } from '../shared/ipc.js'
 import { createAppInfo } from './app-info.js'
-import { ApprovalGate } from './tool-progress.js'
-import { DesktopChatService } from './chat.js'
+import { ApprovalGate } from '../../chat/tool-progress.js'
+import { ChatService } from '../../chat/service.js'
 
 export function registerIpcHandlers(): void {
-  const chatService = new DesktopChatService()
+  const chatService = new ChatService()
   const gates = new Map<Electron.WebContents, ApprovalGate>()
 
   // Only the main process can issue a full-access grant. A renderer flag alone is insufficient.

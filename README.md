@@ -46,6 +46,7 @@ $env:SANDBOX_HARNESS_API_KEY = "<key>"; pnpm dev -- run --model <model> --policy
 $env:ONEROUTER_CMAIOT_API_KEY = "<key>"; pnpm dev -- run --model Auto "任务"  # 使用 cmaiot（默认 Base URL https://onerouter.cmaiot.cn/v1）
 $env:SANDBOX_HARNESS_PROVIDER = "workbuddy"; $env:ONEROUTER_CMAIOT_API_KEY = "<key>"; pnpm dev -- run --model Auto "任务"  # 复用 WorkBuddy 的模型列表/地址；密钥需 env 提供
 $env:SANDBOX_HARNESS_MYSQL_USER = "root"; $env:SANDBOX_HARNESS_MYSQL_PASSWORD = "<password>"; pnpm db:init  # 创建 MySQL 库与表
+pnpm serve        # 启动本地聊天服务（127.0.0.1:8787，随机 Bearer 令牌，API 与 SSE 见 docs/tech/server.md）
 pnpm icon:generate # 重新生成应用图标 build/icon.png
 pnpm dev:desktop    # 启动 Electron 桌面端开发模式（renderer HMR；main/preload 变更自动重建并重启 Electron）
 pnpm build:desktop  # 仅构建桌面端到 out/

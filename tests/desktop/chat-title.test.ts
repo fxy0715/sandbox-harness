@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { chatTitle } from '../../src/desktop/main/chat-title.js'
+import { chatTitle } from '../../src/chat/chat-title.js'
 
 it('uses the opening question for both legacy and new chats', () => {
   expect(chatTitle('新对话')).toBe('新聊天')

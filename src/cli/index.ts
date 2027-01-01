@@ -24,9 +24,11 @@ import {
 } from '../llm/index.js'
 import { createBuiltInToolRegistry } from '../tools/index.js'
 import { MemoryEventStore } from '../session/index.js'
+import { startChatServer } from '../server/index.js'
 
 const USAGE = [
   'Usage: sandbox-harness run [--cwd <dir>] [--model <name|fake>] [--policy readOnly|workspaceWrite] [--interactive] [prompt...]',
+  '       sandbox-harness serve [--port <n>]',
   '',
   'Default model: SANDBOX_HARNESS_MODEL, or Auto when ONEROUTER_CMAIOT_API_KEY is set, else fake.',
   'cmaiot provider: SANDBOX_HARNESS_PROVIDER=cmaiot, base URL https://onerouter.cmaiot.cn/v1.',
@@ -44,6 +46,41 @@ async function main(): Promise<void> {
   }
 
   const [command, ...rest] = args
+
+  if (command === 'serve') {
+    let parsed
+    try {
+      parsed = parseArgs({ args: rest, options: { port: { type: 'string' }, help: { type: 'boolean', short: 'h' } } })
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error))
+      process.exitCode = 1
+      return
+    }
+    if (parsed.values.help) {
+      console.log(USAGE)
+      return
+    }
+    const port = typeof parsed.values.port === 'string' && parsed.values.port.trim().length > 0
+      ? parsed.values.port.trim()
+      : undefined
+    const server = startChatServer({
+      ...process.env,
+      ...(port ? { SANDBOX_HARNESS_SERVER_PORT: port } : {}),
+    })
+    console.log(`Chat server ready at http://${server.hostname}:${server.port}`)
+    console.log('Pass this token as "Authorization: Bearer <token>" (or ?token= for SSE).')
+    console.log('Press Ctrl+C to stop.')
+    let stopping = false
+    const stop = (): void => {
+      if (stopping) return
+      stopping = true
+      void server.stop().then(() => process.exit(0), () => process.exit(1))
+    }
+    process.once('SIGINT', stop)
+    process.once('SIGTERM', stop)
+    return
+  }
+
   if (command !== 'run') {
     console.error(`Unsupported command: ${command ?? ''}\n${USAGE}`)
     process.exitCode = 1

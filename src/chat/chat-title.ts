@@ -1,4 +1,4 @@
-import { redactSensitive } from '../../core/index.js'
+import { redactSensitive } from '../core/index.js'
 
 export function isDefaultTitle(title: string): boolean {
   return !title.trim() || title === '新对话' || title === '新聊天'

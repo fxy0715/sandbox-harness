@@ -301,7 +301,9 @@ MVP 可先放在单包 `src/` 下按模块分目录，边界稳定后再拆 work
 | llm（LLM 适配器） | `src/llm/` | [llm.md](./tech/llm.md) | 实现中（M1 fake adapter、M2 OpenAI-compatible SSE 适配器已实现） |
 | tools（工具注册表与内置工具） | `src/tools/` | [tools.md](./tech/tools.md) | 实现中（M1 只读工具、M2 写工具 / 编辑 / Shell 已实现，M4 MCP 与网络工具待实现） |
 | sandbox（路径边界与子进程执行） | `src/sandbox/` | [sandbox.md](./tech/sandbox.md) | 实现中（M1 路径边界、M2 子进程执行已实现，M5 强隔离待实现） |
-| session（事件存储、恢复与投影） | `src/session/` | [session.md](./tech/session.md) | 实现中（M1 内存 / JSONL 与重放、M2 MySQL 会话与工作区存储已实现，M3 恢复与 Web API 待实现） |
+| session（事件存储、恢复与投影） | `src/session/` | [session.md](./tech/session.md) | 实现中（M1 内存 / JSONL 与重放、M2 MySQL 会话与工作区存储、M3 JSONL 中断恢复已实现，SQLite 投影待实现） |
+| chat（传输无关聊天编排与协议） | `src/chat/` | [chat.md](./tech/chat.md) | 已实现（ChatService、审批门控、工具卡片投影、线协议 DTO，桌面端与 HTTP 服务共用） |
+| server（本地 HTTP/SSE 聊天服务） | `src/server/` | [server.md](./tech/server.md) | 已实现（Hono + 随机令牌 + 127.0.0.1，会话/Run/审批 API 与 SSE 推送；Web UI 待实现） |
 | prompt（上下文组装与压缩） | `src/prompt/` | [prompt.md](./tech/prompt.md) | 实现中（M1 基础组装已实现，M4 预算与压缩待实现） |
 | cli（命令行入口：参数解析、事件渲染、审批交互） | `src/cli/` | [cli.md](./tech/cli.md) | 实现中（M1 最小 CLI、M2 真实模型 / 审批 / 交互已实现，M3 sessions / resume 待实现） |
 | desktop（Electron 壳：主进程、preload、React renderer、IPC 契约） | `src/desktop/` | [desktop.md](./tech/desktop.md) | 实现中（桌面端对话、模型切换、工作区管理与 MySQL 会话记录已落地，更多业务界面与打包待后续） |

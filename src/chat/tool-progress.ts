@@ -3,8 +3,8 @@ import {
   redactSensitive, summarizeValue,
   type ApprovalDecision, type ApprovalRequest, type ApprovalRequestedPayload, type ApprovalResolvedPayload,
   type HarnessEvent, type ToolCall, type ToolCompletedPayload,
-} from '../../core/index.js'
-import type { DesktopApproval, DesktopChatMessage, DesktopTool } from '../shared/ipc.js'
+} from '../core/index.js'
+import type { DesktopApproval, DesktopChatMessage, DesktopTool } from './protocol.js'
 
 const APPROVAL_TIMEOUT = 5 * 60_000
 const MAX_PREVIEW = 4096

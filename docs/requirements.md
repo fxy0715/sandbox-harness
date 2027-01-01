@@ -103,7 +103,7 @@
 - [ ] MySQL 持久化（`sessions` / `messages` / `events`，`pnpm db:init` 建表）与恢复
 - [x] 桌面端对话界面与 MySQL 会话记录（会话列表、消息发送与历史读取）
 - [x] 桌面端工作区管理（目录选择添加、切换、重命名、删除，按工作区筛选会话）
-- [ ] Fastify/Hono 服务 + SSE 推送
+- [x] Fastify/Hono 服务 + SSE 推送（选用 Hono，见 docs/tech/server.md 与 ADR 0002）
 - [ ] Web 聊天界面、工具卡片、审批弹窗、会话列表
 
 验收标准：

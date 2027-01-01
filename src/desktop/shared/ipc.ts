@@ -1,5 +1,6 @@
 // Typed contract shared by the Electron main, preload and renderer processes.
-// Keep this module free of Electron and Node runtime imports.
+// Chat DTO types live in src/chat/protocol.ts (also used by the HTTP/SSE server);
+// this module re-exports them so renderer imports stay stable.
 
 export const DESKTOP_CHANNELS = {
   getAppInfo: 'desktop:app:get-info',
@@ -23,6 +24,32 @@ export const DESKTOP_CHANNELS = {
 
 export const DESKTOP_API_KEY = 'desktop' as const
 
+import type {
+  ApprovalMode,
+  DesktopApproval,
+  DesktopChatEvent,
+  DesktopChatMessage,
+  DesktopChatSession,
+  DesktopMessagePart,
+  DesktopModelOption,
+  DesktopTool,
+  DesktopWorkspace,
+  SessionAction,
+} from '../../chat/protocol.js'
+
+export type {
+  ApprovalMode,
+  DesktopApproval,
+  DesktopChatEvent,
+  DesktopChatMessage,
+  DesktopChatSession,
+  DesktopMessagePart,
+  DesktopModelOption,
+  DesktopTool,
+  DesktopWorkspace,
+  SessionAction,
+} from '../../chat/protocol.js'
+
 export interface DesktopAppInfo {
   name: string
   version: string
@@ -31,8 +58,6 @@ export interface DesktopAppInfo {
   chromeVersion: string
   nodeVersion: string
 }
-
-export type ApprovalMode = 'ask' | 'assist' | 'full'
 
 export interface DesktopApi {
   setApprovalMode(sessionId: string | null, mode: ApprovalMode, workspaceId?: string): Promise<boolean>
@@ -52,81 +77,4 @@ export interface DesktopApi {
   setSessionModel(sessionId: string, model: string): Promise<DesktopChatSession>
   decideApproval(id: string, decision: 'allow_once' | 'deny'): Promise<void>
   onChatEvent(listener: (event: DesktopChatEvent) => void): () => void
-}
-
-export interface DesktopModelOption {
-  isDefault?: boolean
-  id: string
-  label: string
-}
-
-export interface DesktopWorkspace {
-  id: string
-  name: string
-  rootPath: string
-  sessionCount: number
-  createdAt: string
-  updatedAt: string
-}
-
-export type SessionAction =
-  | { type: 'rename'; title: string }
-  | { type: 'pin' | 'unpin' | 'archive' | 'restore' | 'delete' }
-
-export interface DesktopChatSession {
-  pinned: boolean
-  archived: boolean
-  id: string
-  title: string
-  workspaceRoot: string
-  workspaceId: string
-  defaultModel: string
-  createdAt: string
-  updatedAt: string
-}
-
-export type DesktopMessagePart =
-  | { type: 'text'; text: string }
-  | { type: 'thinking'; text: string }
-  | { type: 'tool_call'; callId: string }
-  | { type: 'tool_result'; callId: string }
-
-export interface DesktopChatMessage {
-  id: string
-  sessionId: string
-  runId: string
-  seq: number
-  tool?: DesktopTool
-  role: 'system' | 'user' | 'assistant' | 'tool'
-  content: DesktopMessagePart[]
-  meta?: Record<string, unknown>
-  createdAt: string
-}
-
-export type DesktopChatEvent =
-  | { type: 'session_title'; sessionId: string; title: string }
-  | { type: 'text_delta'; sessionId: string; text: string }
-  | { type: 'reasoning_delta'; sessionId: string; text: string }
-  | { type: 'tool_update'; sessionId: string; tool: DesktopTool }
-  | { type: 'approval'; sessionId: string; request: DesktopApproval | null }
-  | { type: 'run_finished'; sessionId: string; status: string; errorCode?: string }
-
-export interface DesktopApproval {
-  notice?: string
-  id: string
-  workspace: string
-  name: string
-  args: string
-}
-
-export interface DesktopTool {
-  id: string
-  name: string
-  args: string
-  autoApproved?: boolean
-  fullAccess?: boolean
-  state: 'pending' | 'reviewing' | 'waiting' | 'running' | 'denied' | 'failed' | 'completed' | 'interrupted'
-  output?: string
-  durationMs?: number
-  truncated?: boolean
 }

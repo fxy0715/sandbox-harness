@@ -9,19 +9,21 @@ sandbox-harness 是本地优先的 AI Agent Harness。
 
 - 需求范围、验收标准、里程碑：`docs/requirements.md`
 - 系统分层、模块边界、领域与事件模型：`docs/architecture.md`
-- 修改某个模块前，读与 `src/` 同名的技术设计：`docs/tech/<module>.md`（`cli`、`core`、`desktop`、`llm`、`tools`、`sandbox`、`session`、`prompt`）
+- 修改某个模块前，读与 `src/` 同名的技术设计：`docs/tech/<module>.md`（`chat`、`cli`、`core`、`desktop`、`llm`、`server`、`tools`、`sandbox`、`session`、`prompt`）
 - 技术取舍的原因：`docs/adr/`；出现难以回退或存在真实备选方案的决策时新增 ADR
 - 使用方式与当前状态：`README.md`（中文）与 `README.en.md`（英文）
 
 ## 目录地图
 
 - `src/cli/` — 命令行入口、参数解析、事件渲染与审批交互
+- `src/chat/` — 传输无关聊天编排：ChatService、审批门控、工具卡片投影与线协议 DTO（桌面端与 HTTP 服务共用）
 - `src/core/` — 领域模型、事件模型、Agent Loop、权限策略、Application Layer（SessionService / RunService）
 - `src/desktop/` — Electron 桌面端：`main/`（生命周期、窗口、IPC adapter）、`preload/`（contextBridge 白名单 API）、`renderer/`（React UI）、`shared/`（IPC 契约与 DTO）
 - `src/llm/` — LLM 适配器接口与实现
 - `src/tools/` — 工具注册表与内置工具
 - `src/sandbox/` — 工作区路径边界与子进程执行
 - `src/session/` — 事件存储、恢复与 MySQL 会话记录
+- `src/server/` — 本地 HTTP/SSE 聊天服务（Hono，`pnpm serve`，仅监听 127.0.0.1 + 随机令牌）
 - `src/prompt/` — 上下文组装、裁剪与压缩
 - `tests/` — 测试，按 `src/` 结构镜像
 - `docs/` — 需求、架构、模块技术设计与 ADR
@@ -32,7 +34,7 @@ MVP 阶段保持单包 `src/`；模块边界稳定后再拆 pnpm workspace，拆
 
 ## 常用命令
 
-`package.json` 的 scripts 是命令的唯一来源。提交前运行 `pnpm check`（typecheck + 单测 + 文档校验）；单独校验文档用 `pnpm docs:check`；`pnpm build` 构建核心（`dist/`）与桌面端（`out/`）；CLI 用 `pnpm dev -- run --model fake <prompt>` 或 `--model <name>`（真实模型读取 `SANDBOX_HARNESS_API_KEY` / `SANDBOX_HARNESS_BASE_URL`；`cmaiot` preset 读取 `ONEROUTER_CMAIOT_API_KEY` 并默认 `Auto` / `https://onerouter.cmaiot.cn/v1`；`SANDBOX_HARNESS_PROVIDER=workbuddy` 读取 `~/.workbuddy/models.json` 的模型列表/地址，但 WorkBuddy 的 apiKey 是 `$wbEncrypted` 加密对象不可直接复用，仍需 env 提供密钥；写操作需 `--policy workspaceWrite` 并 y/N 审批）；桌面端开发用 `pnpm dev:desktop`（renderer HMR，main/preload 源码变更会自动重建并重启 Electron），预览生产构建用 `pnpm start:desktop`；打包用 `pnpm pack:desktop`（目录版）或 `pnpm dist:desktop`（NSIS 安装包，输出 `release/`，已忽略）；推送与 `package.json` 版本一致的 `v*` tag 会触发 `.github/workflows/release.yml` 自动构建并发布 GitHub Release；MySQL 建表用 `pnpm db:init`（读取 `SANDBOX_HARNESS_MYSQL_*` 环境变量）。
+`package.json` 的 scripts 是命令的唯一来源。提交前运行 `pnpm check`（typecheck + 单测 + 文档校验）；单独校验文档用 `pnpm docs:check`；`pnpm build` 构建核心（`dist/`）与桌面端（`out/`）；CLI 用 `pnpm dev -- run --model fake <prompt>` 或 `--model <name>`（真实模型读取 `SANDBOX_HARNESS_API_KEY` / `SANDBOX_HARNESS_BASE_URL`；`cmaiot` preset 读取 `ONEROUTER_CMAIOT_API_KEY` 并默认 `Auto` / `https://onerouter.cmaiot.cn/v1`；`SANDBOX_HARNESS_PROVIDER=workbuddy` 读取 `~/.workbuddy/models.json` 的模型列表/地址，但 WorkBuddy 的 apiKey 是 `$wbEncrypted` 加密对象不可直接复用，仍需 env 提供密钥；写操作需 `--policy workspaceWrite` 并 y/N 审批）；本地聊天服务用 `pnpm serve`（`--port` 或 `SANDBOX_HARNESS_SERVER_PORT`，默认 8787，启动时打印随机 Bearer 令牌，API 与 SSE 见 docs/tech/server.md）；桌面端开发用 `pnpm dev:desktop`（renderer HMR，main/preload 源码变更会自动重建并重启 Electron），预览生产构建用 `pnpm start:desktop`；打包用 `pnpm pack:desktop`（目录版）或 `pnpm dist:desktop`（NSIS 安装包，输出 `release/`，已忽略）；推送与 `package.json` 版本一致的 `v*` tag 会触发 `.github/workflows/release.yml` 自动构建并发布 GitHub Release；MySQL 建表用 `pnpm db:init`（读取 `SANDBOX_HARNESS_MYSQL_*` 环境变量）。
 
 ## 开发约定
 

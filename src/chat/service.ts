@@ -8,7 +8,7 @@ import {
   type HarnessEvent,
   type RunFailedPayload,
   type Session,
-} from '../../core/index.js'
+} from '../core/index.js'
 import {
   createDefaultFakeAdapter,
   createOpenAiCompatibleAdapterFromEnv,
@@ -17,9 +17,9 @@ import {
   type LlmAdapter,
   type LlmMessage,
   type LlmStreamEvent,
-} from '../../llm/index.js'
-import { loadMySqlConfig, MySqlEventStore, type StoredMessage } from '../../session/index.js'
-import { createBuiltInToolRegistry } from '../../tools/index.js'
+} from '../llm/index.js'
+import { loadMySqlConfig, MySqlEventStore, type StoredMessage } from '../session/index.js'
+import { createBuiltInToolRegistry } from '../tools/index.js'
 import { chatTitle, isDefaultTitle } from './chat-title.js'
 import { ToolProjection, toolHistory, type ApprovalGate } from './tool-progress.js'
 import type {
@@ -29,20 +29,20 @@ import type {
   DesktopChatMessage,
   DesktopChatSession,
   DesktopWorkspace,
-} from '../shared/ipc.js'
+} from './protocol.js'
 
-export interface DesktopChatServiceOptions {
+export interface ChatServiceOptions {
   env?: NodeJS.ProcessEnv
 }
 
-export class DesktopChatService {
+export class ChatService {
   private readonly env: NodeJS.ProcessEnv
   private readonly store: MySqlEventStore
   private readonly sessionService: SessionService
   private readonly tools = createBuiltInToolRegistry()
   private readonly logger = createJsonLogger()
 
-  constructor(options: DesktopChatServiceOptions = {}) {
+  constructor(options: ChatServiceOptions = {}) {
     this.env = options.env ?? process.env
     this.store = new MySqlEventStore(loadMySqlConfig(this.env))
     this.sessionService = new SessionService(this.store)
