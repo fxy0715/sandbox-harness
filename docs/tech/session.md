@@ -1,6 +1,6 @@
 # 技术设计：session
 
-> - 状态：实现中（M1 内存 / JSONL 与重放、M2 MySQL 会话存储已实现，M3 恢复与 Web API 待实现）
+> - 状态：实现中（M1 内存 / JSONL 与重放、M2 MySQL 会话存储、M3 JSONL 中断恢复已实现，Web API 待实现）
 > - 代码位置：`src/session/`
 > - 上级文档：[架构设计](../architecture.md) · [需求文档](../requirements.md)
 
@@ -15,7 +15,7 @@
 - `replayEvents(events)` 按 `seq` 重放 `session.created`、`run.*`、`message.appended`、`tool.requested`、`tool.started`、`tool.completed`，重建 Session、Run、Message、ToolCall 状态与 `lastSeq`。
 - `replayEvents` 同时处理 `approval.requested` / `approval.resolved`，用户拒绝的 ToolCall 保持 `denied`；`tool.completed` 的 `isError` 决定 `succeeded` / `failed`。
 - Agent Loop 事件与状态字段见 [core.md](./core.md)。
-- SQLite 索引/投影与中断恢复在 M3 实现。
+- SQLite 索引/投影在 M3 实现（MVP 可从 JSONL 重放，暂不引入）。
 
 ### 当前实现（MySQL 会话存储，桌面端）
 
@@ -42,8 +42,6 @@ M1 先实现内存与 JSONL 事件日志；SQLite 索引/投影在 M3 加入，�
 
 ## 3. 恢复流程
 
-1. 应用启动时从事件日志重放得到会话/消息/工具调用状态。
-2. 发现 `run.status = running` 且缺少终态事件：标记为 `interrupted`，已生成的助手文本保留。
-3. 处于 `pending/approved` 但无结果的工具调用标记为「中断，未确认是否执行」；**不自动重放**有副作用的工具，由用户选择重新生成或手动重试。
-4. 只读工具可在用户确认后安全重试。
-5. 每个事件带 schemaVersion，升级时提供迁移或忽略未知可选字段。
+1. 应用启动时从事件日志重放得到会话/消息/工具调用状态：`src/session/replay.ts` 的 `replayEvents()`。
+2. **已实现**（`src/session/recovery.ts` 的 `recoverSnapshot(events, { now? })`）：重放后发现 `run.status` 为 `running` 或 `waiting_approval` 且缺少终态事件，标记为 `interrupted` 并补 `endedAt`；`pending/approved/running` 且无结果的工具调用标记为 `interrupted`（ToolCallStatus 新增该值），对应「中断，未确认是否执行」。已生成的助手文本由重放本身保留。恢复是纯投影修复，**不追加合成事件**，对任意次重启幂等；`ToolCall.name` 保留在快照中，是否可安全重试由调用方结合工具注册表判断（只读工具可在用户确认后重试）。
+3. 每个事件带 schemaVersion，升级时提供迁移或忽略未知可选字段。

@@ -58,6 +58,7 @@ export type ToolCallStatus =
   | 'succeeded'
   | 'failed'
   | 'cancelled'
+  | 'interrupted'
 
 export interface ToolCall {
   id: string
