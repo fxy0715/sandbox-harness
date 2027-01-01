@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { appendStep, type Step } from './answer-steps.js'
+import { appendStep, type Step } from '../../../chat/answer-steps.js'
 import { Answer, Transcript } from './components/Answer.js'
 
 import type {

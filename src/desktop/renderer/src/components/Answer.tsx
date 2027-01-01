@@ -3,7 +3,7 @@ import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { DesktopChatMessage, DesktopTool } from '../../../shared/ipc.js'
 
-import type { Step } from '../answer-steps.js'
+import type { Step } from '../../../../chat/answer-steps.js'
 
 function CopyButton({ value, label }: { value: string | (() => string); label: string }) {
   const [feedback, setFeedback] = useState('')

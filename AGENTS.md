@@ -23,7 +23,7 @@ sandbox-harness 是本地优先的 AI Agent Harness。
 - `src/tools/` — 工具注册表与内置工具
 - `src/sandbox/` — 工作区路径边界与子进程执行
 - `src/session/` — 事件存储、恢复与 MySQL 会话记录
-- `src/server/` — 本地 HTTP/SSE 聊天服务（Hono，`pnpm serve`，仅监听 127.0.0.1 + 随机令牌）
+- `src/server/` — 本地 HTTP/SSE 聊天服务（Hono，`pnpm serve`，仅监听 127.0.0.1 + 随机令牌）；`src/server/web/` 为 React Web UI（`pnpm build:web` 构建，服务端静态托管）
 - `src/prompt/` — 上下文组装、裁剪与压缩
 - `tests/` — 测试，按 `src/` 结构镜像
 - `docs/` — 需求、架构、模块技术设计与 ADR
@@ -34,7 +34,7 @@ MVP 阶段保持单包 `src/`；模块边界稳定后再拆 pnpm workspace，拆
 
 ## 常用命令
 
-`package.json` 的 scripts 是命令的唯一来源。提交前运行 `pnpm check`（typecheck + 单测 + 文档校验）；单独校验文档用 `pnpm docs:check`；`pnpm build` 构建核心（`dist/`）与桌面端（`out/`）；CLI 用 `pnpm dev -- run --model fake <prompt>` 或 `--model <name>`（真实模型读取 `SANDBOX_HARNESS_API_KEY` / `SANDBOX_HARNESS_BASE_URL`；`cmaiot` preset 读取 `ONEROUTER_CMAIOT_API_KEY` 并默认 `Auto` / `https://onerouter.cmaiot.cn/v1`；`SANDBOX_HARNESS_PROVIDER=workbuddy` 读取 `~/.workbuddy/models.json` 的模型列表/地址，但 WorkBuddy 的 apiKey 是 `$wbEncrypted` 加密对象不可直接复用，仍需 env 提供密钥；写操作需 `--policy workspaceWrite` 并 y/N 审批）；本地聊天服务用 `pnpm serve`（`--port` 或 `SANDBOX_HARNESS_SERVER_PORT`，默认 8787，启动时打印随机 Bearer 令牌，API 与 SSE 见 docs/tech/server.md）；桌面端开发用 `pnpm dev:desktop`（renderer HMR，main/preload 源码变更会自动重建并重启 Electron），预览生产构建用 `pnpm start:desktop`；打包用 `pnpm pack:desktop`（目录版）或 `pnpm dist:desktop`（NSIS 安装包，输出 `release/`，已忽略）；推送与 `package.json` 版本一致的 `v*` tag 会触发 `.github/workflows/release.yml` 自动构建并发布 GitHub Release；MySQL 建表用 `pnpm db:init`（读取 `SANDBOX_HARNESS_MYSQL_*` 环境变量）。
+`package.json` 的 scripts 是命令的唯一来源。提交前运行 `pnpm check`（typecheck + 单测 + 文档校验）；单独校验文档用 `pnpm docs:check`；`pnpm build` 构建核心（`dist/`）与桌面端（`out/`）；CLI 用 `pnpm dev -- run --model fake <prompt>` 或 `--model <name>`（真实模型读取 `SANDBOX_HARNESS_API_KEY` / `SANDBOX_HARNESS_BASE_URL`；`cmaiot` preset 读取 `ONEROUTER_CMAIOT_API_KEY` 并默认 `Auto` / `https://onerouter.cmaiot.cn/v1`；`SANDBOX_HARNESS_PROVIDER=workbuddy` 读取 `~/.workbuddy/models.json` 的模型列表/地址，但 WorkBuddy 的 apiKey 是 `$wbEncrypted` 加密对象不可直接复用，仍需 env 提供密钥；写操作需 `--policy workspaceWrite` 并 y/N 审批）；本地聊天服务用 `pnpm serve`（`--port` 或 `SANDBOX_HARNESS_SERVER_PORT`，默认 8787，启动时打印随机 Bearer 令牌，API 与 SSE 见 docs/tech/server.md）；桌面端开发用 `pnpm dev:desktop`（renderer HMR，main/preload 源码变更会自动重建并重启 Electron），预览生产构建用 `pnpm start:desktop`；打包用 `pnpm pack:desktop`（目录版）或 `pnpm dist:desktop`（NSIS 安装包，输出 `release/`，已忽略）；推送与 `package.json` 版本一致的 `v*` tag 会触发 `.github/workflows/release.yml` 自动构建并发布 GitHub Release；MySQL 建表用 `pnpm db:init`（读取 `SANDBOX_HARNESS_MYSQL_*` 环境变量）；Playwright E2E 用 `pnpm test:e2e`（先 `pnpm exec playwright install chromium`，运行时需本地 MySQL 凭据环境变量）。
 
 ## 开发约定
 

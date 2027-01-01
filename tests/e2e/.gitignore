@@ -1,0 +1,4 @@
+.token
+.workspace.json
+test-results/
+playwright-report/

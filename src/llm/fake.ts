@@ -86,7 +86,26 @@ export class FakeLlmAdapter implements LlmAdapter {
   }
 }
 
-export function createDefaultFakeAdapter(): FakeLlmAdapter {
+export type FakeScenario = 'tools' | 'write'
+
+export function createDefaultFakeAdapter(scenario: FakeScenario = 'tools'): FakeLlmAdapter {
+  if (scenario === 'write') {
+    // E2E scenario: propose a workspace write that requires user approval, then confirm.
+    return new FakeLlmAdapter([
+      {
+        toolCalls: [{ id: 'fake-write-1', name: 'write_file', arguments: { path: 'notes.txt', content: 'hello from e2e' } }],
+        finishReason: 'tool_calls',
+      },
+      {
+        toolCalls: [{ id: 'fake-read-1', name: 'read_file', arguments: { path: 'notes.txt' } }],
+        finishReason: 'tool_calls',
+      },
+      {
+        content: 'E2E fake 流程完成：已创建并读取 notes.txt。',
+        finishReason: 'stop',
+      },
+    ])
+  }
   return new FakeLlmAdapter([
     {
       toolCalls: [{ id: 'fake-glob-1', name: 'glob', arguments: { pattern: '**/*' } }],

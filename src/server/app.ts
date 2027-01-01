@@ -1,11 +1,16 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 
+import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import { streamSSE, type SSEStreamingApi } from 'hono/streaming'
 
 import { ApprovalGate, type ChatService, type DesktopChatEvent } from '../chat/index.js'
 
 const HEARTBEAT_MS = 25_000
+
+// API path prefixes guarded by the bearer token; static UI assets stay public
+// because the token never lives in the HTML shell, only in localStorage.
+const API_PREFIXES = ['/workspaces', '/sessions', '/runs', '/models', '/events']
 
 interface RunningExecution {
   sessionId: string
@@ -51,7 +56,8 @@ export function createChatServer(options: ChatServerOptions): ChatServerApp {
   }
 
   app.use('*', async (context, next) => {
-    if (context.req.path === '/health') return next()
+    const path = context.req.path
+    if (path === '/health' || !API_PREFIXES.some((prefix) => path.startsWith(prefix))) return next()
     const queryToken = context.req.query('token')
     if (!authorized(context.req.raw, queryToken)) {
       return context.json({ error: 'unauthorized' }, 401)
@@ -210,6 +216,10 @@ export function createChatServer(options: ChatServerOptions): ChatServerApp {
     execution.gate.decide(body.id, body.decision)
     return context.json({ ok: true })
   })
+
+  // Static chat UI (built by pnpm build:web into dist/web) with an SPA fallback.
+  app.use('*', serveStatic({ root: 'dist/web' }))
+  app.get('*', serveStatic({ root: 'dist/web', rewriteRequestPath: () => '/index.html' }))
 
   return {
     app,

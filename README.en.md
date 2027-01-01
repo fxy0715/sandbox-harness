@@ -49,6 +49,7 @@ $env:ONEROUTER_CMAIOT_API_KEY = "<key>"; pnpm dev -- run --model Auto "task"  # 
 $env:SANDBOX_HARNESS_PROVIDER = "workbuddy"; $env:ONEROUTER_CMAIOT_API_KEY = "<key>"; pnpm dev -- run --model Auto "task"  # reuse WorkBuddy model list/URLs; key still comes from env
 $env:SANDBOX_HARNESS_MYSQL_USER = "root"; $env:SANDBOX_HARNESS_MYSQL_PASSWORD = "<password>"; pnpm db:init  # create MySQL database and tables
 pnpm serve        # start the local chat server (127.0.0.1:8787, random bearer token; API and SSE in docs/tech/server.md)
+pnpm build:web    # build the web chat UI into dist/web/ (visit the served URL after pnpm serve)
 pnpm icon:generate # regenerate the app icon in build/icon.png
 pnpm dev:desktop    # run Electron in dev mode (renderer HMR; main/preload changes rebuild and restart Electron)
 pnpm build:desktop  # build the desktop app only to out/

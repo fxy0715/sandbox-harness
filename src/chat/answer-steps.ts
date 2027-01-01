@@ -1,4 +1,4 @@
-import type { DesktopChatEvent, DesktopTool } from '../../shared/ipc.js'
+import type { DesktopChatEvent, DesktopTool } from './protocol.js'
 
 export type Step = { text: string; thinking: string } | DesktopTool
 

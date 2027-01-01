@@ -265,9 +265,12 @@ export class ChatService {
   }
 
   private createLlm(model: string): LlmAdapter {
-    return model === 'fake'
-      ? createDefaultFakeAdapter()
-      : createOpenAiCompatibleAdapterFromEnv(this.env, model)
+    if (model === 'fake') {
+      // SANDBOX_HARNESS_FAKE_SCENARIO=write makes the scripted model propose a
+      // workspace write so end-to-end tests can exercise the approval dialog.
+      return createDefaultFakeAdapter(this.env['SANDBOX_HARNESS_FAKE_SCENARIO'] === 'write' ? 'write' : 'tools')
+    }
+    return createOpenAiCompatibleAdapterFromEnv(this.env, model)
   }
 
   private modelName(): string {

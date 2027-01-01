@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { appendStep, type Step } from '../../src/desktop/renderer/src/answer-steps.js'
+import { appendStep, type Step } from '../../src/chat/answer-steps.js'
 
 it('keeps streamed text on either side of a tool and updates its status in place', () => {
   const sessionId = 'session'
