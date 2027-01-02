@@ -1,12 +1,9 @@
-import { readdir } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { relative, sep } from 'node:path'
 import { z } from 'zod'
 
 import { PathAccessError, resolveWorkspacePath } from '../../sandbox/index.js'
 import type { ToolDefinition } from '../types.js'
-
-/** Pruned from workspace walks to keep results small and deterministic. */
-const IGNORED_DIRECTORIES = new Set(['.git', 'node_modules', 'dist', 'out', 'coverage'])
+import { walkFiles } from './walk.js'
 
 const inputSchema = z.object({
   pattern: z.string().min(1),
@@ -65,24 +62,4 @@ function globToRegExp(pattern: string): RegExp {
   }
 
   return new RegExp(`${regex}$`)
-}
-
-async function walkFiles(baseDir: string, signal?: AbortSignal): Promise<string[]> {
-  const files: string[] = []
-  const entries = await readdir(baseDir, { withFileTypes: true })
-
-  for (const entry of entries) {
-    signal?.throwIfAborted()
-
-    const fullPath = join(baseDir, entry.name)
-    if (entry.isDirectory()) {
-      if (!IGNORED_DIRECTORIES.has(entry.name)) {
-        files.push(...(await walkFiles(fullPath, signal)))
-      }
-    } else if (entry.isFile()) {
-      files.push(fullPath)
-    }
-  }
-
-  return files
 }

@@ -258,6 +258,17 @@ MVP 阶段以上仅实现 CLI，Web 端与桌面端在核心 Loop 稳定后再�
 - 指标：每轮 token 用量、首字延迟、总耗时、工具耗时分布、重试次数、失败分类。
 - 可选 OpenTelemetry trace：run → model call → tool call 的 span 树。
 
+### 7.1 错误与错误码约定
+
+| 层 | 类型 | 消息语言 | 约定 |
+|---|---|---|---|
+| `src/core`、`src/llm` | `HarnessError(code, message, { retryable })` | 英文 | 内部错误；`toRunErrorInfo` 写入 `run.failed` 并进入日志，适配器/界面据此展示错误码 |
+| `src/sandbox` | `PathAccessError(code, message)` | 英文 | 路径越界/非法，`code` 为 `PATH_OUTSIDE_WORKSPACE` 等稳定值 |
+| `src/chat`（ChatService、ApprovalGate） | `ChatError(code, message)` | 中文（用户可见） | `code ∈ not_found / invalid_input / conflict / unsupported_model / run_failed`；`run_failed` 以 run 错误码为消息前缀。HTTP 适配器按 `code` 映射（`not_found` → 404，其余 → 400），不得匹配消息文本 |
+| `src/tools` 工具实现 | `Object.assign(new Error(message), { code })` | 英文 | 由 `ToolRegistry.execute` 捕获并转为 `{ isError: true }` 结果回填给模型 |
+
+新增用户可见错误一律抛 `ChatError`；适配器（`src/server/app.ts`、桌面 IPC）只做状态映射或透传消息。
+
 ## 8. 测试策略
 
 | 层次 | 工具 | 覆盖内容 |
@@ -269,6 +280,8 @@ MVP 阶段以上仅实现 CLI，Web 端与桌面端在核心 Loop 稳定后再�
 | 端到端 | Playwright（Web 阶段，桌面端后续沿用） | 新建会话→提问→审批→工具结果→最终回答 |
 
 原则：模型用 fake adapter/mock server 固定输出，保证测试确定性且不消耗真实 token。
+
+MySQL 集成测试由 `tests/global-setup.ts` 使用独立数据库 `sandbox_harness_test`（每次运行重建 schema，结束后删除；通过 `tests/setup.ts` 注入到每个测试 worker，业务库 `sandbox_harness` 不会被读写）。`vitest.config.ts` 使用 `fileParallelism: false` 串行运行测试文件，避免共享数据库的行锁竞争；未提供 `SANDBOX_HARNESS_MYSQL_*` 凭据时集成测试自动跳过。
 
 ## 9. 代码目录（演进目标）
 

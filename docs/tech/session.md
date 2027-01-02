@@ -1,6 +1,6 @@
 # 技术设计：session
 
-> - 状态：实现中（M1 内存 / JSONL 与重放、M2 MySQL 会话存储、M3 JSONL 中断恢复已实现，Web API 待实现）
+> - 状态：已实现（内存 / JSONL 与重放、MySQL 会话存储、JSONL 中断恢复）
 > - 代码位置：`src/session/`
 > - 上级文档：[架构设计](../architecture.md) · [需求文档](../requirements.md)
 
@@ -25,7 +25,7 @@
 - `MySqlEventStore` 提供 `listWorkspaces` / `getWorkspace` / `findWorkspaceByRoot` / `createWorkspace` / `renameWorkspace` / `deleteWorkspace` 与 `listSessionsByWorkspace`；删除工作区在同一事务内级联删除其会话、消息与事件，不删除磁盘文件。
 - `sessions.default_model` 支持按会话更新并持久化（桌面端模型下拉框使用）。
 - 连接信息仅从环境变量读取：`SANDBOX_HARNESS_MYSQL_HOST`、`SANDBOX_HARNESS_MYSQL_PORT`、`SANDBOX_HARNESS_MYSQL_USER`、`SANDBOX_HARNESS_MYSQL_PASSWORD`、`SANDBOX_HARNESS_MYSQL_DATABASE`；默认 `127.0.0.1:3306`、用户 `root`、库 `sandbox_harness`。
-- 决策与取舍见 [ADR 0001](../adr/0001-mysql-session-storage.md)。M3 的 JSONL 恢复、HTTP/SSE 与 Web API 仍待实现。
+- 决策与取舍见 [ADR 0001](../adr/0001-mysql-session-storage.md)。HTTP/SSE 与 Web API 由 `src/server/` 提供，见 [server.md](./server.md)。
 
 - `updateWorkspace()` 在同一事务内校验目录不重复，更新工作区名称、根目录及按 workspace_id 关联的会话目录。历史事件和消息保持原样，不移动本地文件。
 

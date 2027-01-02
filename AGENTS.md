@@ -41,6 +41,7 @@ MVP 阶段保持单包 `src/`；模块边界稳定后再拆 pnpm workspace，拆
 ## 开发约定
 
 - 代码、标识符、代码注释用英文；文档与对用户的回复用简体中文，`README.en.md` 是 `README.md` 的英文镜像。
+- 错误分层：`core` / `llm` 用 `HarnessError(code, message, { retryable })`（英文，进日志与 `run.failed`）；`sandbox` 用 `PathAccessError`；`chat` 层面向用户的错误用 `ChatError(code, 中文消息)`（`not_found` / `invalid_input` / `conflict` / `unsupported_model` / `run_failed`），适配器按 `code` 映射状态（`not_found` → 404，其余 400），不要匹配消息文本；工具实现抛带 `code` 的 `Error`，由 `ToolRegistry` 转为 `isError` 结果。
 - 代码风格由 Prettier（`.prettierrc.json`：无分号、单引号、printWidth 120）与 oxlint（`.oxlintrc.json`：correctness 为 error，关闭 React Compiler 的 set-state-in-effect 与三项 vitest 风格规则）强制，`pnpm check` 会校验 lint 与格式。
 - 遵循架构不变量：显式状态机、只追加事件、最小权限、输出有界、错误可见。需要偏离时先改架构文档或写 ADR。
 - API Key 等凭据只从环境变量或凭据存储读取，不写入代码、日志、会话事件与前端可见字段。

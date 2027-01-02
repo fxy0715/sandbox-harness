@@ -62,38 +62,37 @@ describeMySql('chat server run flow', () => {
 
   const createWorkspaceAndSession = async (name: string): Promise<{ sessionId: string; workspaceId: string }> => {
     workspaceRoot ||= await mkdtemp(join(tmpdir(), 'sandbox-harness-server-'))
-    if (existingWorkspaceId) {
-      // Reuse the workspace created by a previous test in this suite.
-      const session = (await (
-        await app.request('/sessions', {
-          method: 'POST',
-          headers: { ...auth, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ workspaceId: existingWorkspaceId, model: 'fake' }),
-        })
-      ).json()) as { id: string }
-      sessionIds.push(session.id)
-      return { sessionId: session.id, workspaceId: existingWorkspaceId }
-    }
-    const workspaces = (await (
-      await app.request('/workspaces', {
-        method: 'POST',
-        headers: { ...auth, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rootPath: workspaceRoot, name }),
-      })
-    ).json()) as Array<{ id: string; rootPath: string }>
-    // The list is ordered by updated_at, so parallel test files can reorder it;
-    // pick the workspace created above by its root path instead of assuming index 0.
-    const workspaceId = workspaces.find((workspace) => workspace.rootPath === workspaceRoot)?.id ?? ''
-    existingWorkspaceId = workspaceId
-    const session = (await (
-      await app.request('/sessions', {
+    const postSession = async (workspaceId: string): Promise<string> => {
+      const response = await app.request('/sessions', {
         method: 'POST',
         headers: { ...auth, 'Content-Type': 'application/json' },
         body: JSON.stringify({ workspaceId, model: 'fake' }),
       })
-    ).json()) as { id: string }
-    sessionIds.push(session.id)
-    return { sessionId: session.id, workspaceId }
+      const session = (await response.json().catch(() => ({}))) as { id?: string; error?: string }
+      if (!response.ok || !session.id) {
+        throw new Error(`create session failed (${response.status}): ${session.error ?? 'missing id'}`)
+      }
+      sessionIds.push(session.id)
+      return session.id
+    }
+    if (existingWorkspaceId) {
+      // Reuse the workspace created by a previous test in this suite.
+      return { sessionId: await postSession(existingWorkspaceId), workspaceId: existingWorkspaceId }
+    }
+    const workspaceResponse = await app.request('/workspaces', {
+      method: 'POST',
+      headers: { ...auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rootPath: workspaceRoot, name }),
+    })
+    const workspaces = (await workspaceResponse.json().catch(() => [])) as Array<{ id: string; rootPath: string }>
+    if (!workspaceResponse.ok) {
+      throw new Error(`create workspace failed (${workspaceResponse.status}): ${JSON.stringify(workspaces)}`)
+    }
+    // The list is ordered by updated_at; find the workspace created above by root path.
+    const workspaceId = workspaces.find((workspace) => workspace.rootPath === workspaceRoot)?.id
+    if (!workspaceId) throw new Error(`create workspace did not return a workspace for ${workspaceRoot}`)
+    existingWorkspaceId = workspaceId
+    return { sessionId: await postSession(workspaceId), workspaceId }
   }
 
   const waitFor = async (probe: () => Promise<boolean>, description: string, timeoutMs = 15_000): Promise<void> => {

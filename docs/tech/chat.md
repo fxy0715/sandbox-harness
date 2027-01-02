@@ -13,6 +13,7 @@
 - `service.ts` — `ChatService`：工作区增删改查、会话创建/管理（重命名/置顶/归档/删除，存于 `session_preferences`）、消息列表（文本投影 + 工具卡片合并）、模型列表/切换、`sendMessage()`。`sendMessage()` 组装 AgentLoop（`workspaceWrite` 策略、系统提示、审批门控回调），把 `model.delta` / 工具 / Run 终态事件投影为 `DesktopChatEvent` 回调；首个用户消息生成会话标题。会话存储固定为 MySQL（`loadMySqlConfig`），凭据仅从 `SANDBOX_HARNESS_MYSQL_*` 读取。
 - `protocol.ts` — 传输契约：`DesktopChatEvent`（session_title / text_delta / reasoning_delta / tool_update / approval / run_finished）、`DesktopTool` 卡片状态机（pending→reviewing/waiting→running→completed/failed/denied，重启恢复后为 interrupted）、`ApprovalMode`（ask/assist/full）与 `SessionAction`。保持无 Electron / Node 运行时依赖。
 - `tool-progress.ts` — `ApprovalGate`（同一时刻最多一个待审批，5 分钟超时自动拒绝，`decide()/deny()`）；`ToolProjection`（按 runId 维护单工具卡片）；`toolHistory()`（从事件流重建历史工具卡片，未终态统一标记 interrupted）。
+- `errors.ts` — `ChatError(code, message)`：面向用户的错误码（`not_found` / `invalid_input` / `conflict` / `unsupported_model` / `run_failed`）；HTTP 适配器按 `code` 映射状态（`not_found` → 404，其余 400），桌面端直接透传消息。错误分层约定见 [architecture.md](../architecture.md) §7.1。
 - `chat-title.ts` — 默认标题（新对话/新聊天）从首条用户消息生成（≤32 字符），脱敏复用 core `redactSensitive`。
 - `answer-steps.ts` — `appendStep(steps, event)` 把 `text_delta` / `reasoning_delta` / `tool_update` 合并为步骤序列（文本与工具卡片按出现顺序交错），桌面端与 Web UI 共用同一份纯逻辑。
 

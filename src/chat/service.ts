@@ -21,6 +21,7 @@ import {
 import { loadMySqlConfig, MySqlEventStore, type StoredMessage } from '../session/index.js'
 import { createBuiltInToolRegistry } from '../tools/index.js'
 import { chatTitle, isDefaultTitle } from './chat-title.js'
+import { ChatError } from './errors.js'
 import { ToolProjection, toolHistory, type ApprovalGate } from './tool-progress.js'
 import type {
   ApprovalMode,
@@ -66,12 +67,12 @@ export class ChatService {
     const normalized = await normalizeWorkspacePath(rootPath)
     const existing = await this.store.findWorkspaceByRoot(normalized)
     if (existing) {
-      throw new Error(`该目录已添加为工作区：${existing.name}`)
+      throw new ChatError('conflict', `该目录已添加为工作区：${existing.name}`)
     }
-    if (normalized.length > 1024) throw new Error('工作区路径过长')
+    if (normalized.length > 1024) throw new ChatError('invalid_input', '工作区路径过长')
     const name = displayName === undefined ? (basename(normalized) || normalized).slice(0, 255) : displayName.trim()
-    if (!name) throw new Error('工作区名称不能为空')
-    if (name.length > 255) throw new Error('工作区名称过长')
+    if (!name) throw new ChatError('invalid_input', '工作区名称不能为空')
+    if (name.length > 255) throw new ChatError('invalid_input', '工作区名称过长')
     await this.store.createWorkspace({ name, rootPath: normalized })
     return this.listWorkspaces()
   }
@@ -79,13 +80,13 @@ export class ChatService {
   /** Renames the workspace; when `rootPath` changes the directory is moved for existing sessions (files untouched). */
   async editWorkspace(id: string, name: string, rootPath?: string): Promise<DesktopWorkspace[]> {
     const value = name.trim()
-    if (!value) throw new Error('工作区名称不能为空')
-    if (value.length > 255) throw new Error('工作区名称过长')
+    if (!value) throw new ChatError('invalid_input', '工作区名称不能为空')
+    if (value.length > 255) throw new ChatError('invalid_input', '工作区名称过长')
     const workspace = await this.store.getWorkspace(id)
-    if (!workspace) throw new Error('工作区不存在')
+    if (!workspace) throw new ChatError('not_found', '工作区不存在')
     if (rootPath && rootPath !== workspace.rootPath) {
       const normalized = await normalizeWorkspacePath(rootPath)
-      if (normalized.length > 1024) throw new Error('工作区路径过长')
+      if (normalized.length > 1024) throw new ChatError('invalid_input', '工作区路径过长')
       await this.store.updateWorkspace(id, value, normalized)
     } else {
       await this.store.renameWorkspace(id, value)
@@ -95,7 +96,7 @@ export class ChatService {
 
   /** Deletes the workspace and its sessions/events/messages; local files are never deleted. */
   async deleteWorkspace(id: string): Promise<DesktopWorkspace[]> {
-    if (!(await this.store.getWorkspace(id))) throw new Error('工作区不存在')
+    if (!(await this.store.getWorkspace(id))) throw new ChatError('not_found', '工作区不存在')
     await this.store.deleteWorkspace(id)
     return this.listWorkspaces()
   }
@@ -122,7 +123,7 @@ export class ChatService {
     switch (action?.type) {
       case 'rename': {
         const title = typeof action.title === 'string' ? action.title.trim() : ''
-        if (!title || title.length > 255) throw new Error('对话名称需为 1 到 255 个字符')
+        if (!title || title.length > 255) throw new ChatError('invalid_input', '对话名称需为 1 到 255 个字符')
         return this.store.setSessionPreference(id, 'custom_title', title)
       }
       case 'pin':
@@ -134,7 +135,7 @@ export class ChatService {
       case 'delete':
         return this.store.deleteSession(id)
       default:
-        throw new Error('未知对话操作')
+        throw new ChatError('invalid_input', '未知对话操作')
     }
   }
 
@@ -150,10 +151,10 @@ export class ChatService {
       const first = workspaces[0]
       workspace = first ? { id: first.id, rootPath: first.rootPath } : null
     }
-    if (!workspace) throw new Error('工作区不存在')
+    if (!workspace) throw new ChatError('not_found', '工作区不存在')
 
     if (input?.model && !listAvailableModels(this.env).includes(input.model)) {
-      throw new Error('Unsupported model')
+      throw new ChatError('unsupported_model', 'Unsupported model')
     }
     const session = await this.sessionService.create({
       title: title && title.length > 0 ? title.slice(0, 255) : '新聊天',
@@ -184,18 +185,18 @@ export class ChatService {
   async setSessionModel(sessionId: string, model: string): Promise<DesktopChatSession> {
     const value = model.trim()
     if (!listAvailableModels(this.env).includes(value)) {
-      throw new Error(`Unsupported model: ${value}`)
+      throw new ChatError('unsupported_model', `Unsupported model: ${value}`)
     }
     await this.store.updateSessionModel(sessionId, value)
     const session = await this.store.getSession(sessionId)
-    if (!session) throw new Error('Session not found')
+    if (!session) throw new ChatError('not_found', 'Session not found')
     const prompts = await this.store.firstUserPrompts([sessionId])
     return toDesktopSession(session, prompts.get(sessionId))
   }
 
   async sessionForApproval(sessionId: string): Promise<Session> {
     const session = await this.store.getSession(sessionId)
-    if (!session) throw new Error('Session not found')
+    if (!session) throw new ChatError('not_found', 'Session not found')
     return session
   }
 
@@ -215,7 +216,7 @@ export class ChatService {
     mode: ApprovalMode = 'ask',
   ): Promise<DesktopChatMessage[]> {
     const text = prompt.trim()
-    if (!text) throw new Error('Message is empty')
+    if (!text) throw new ChatError('invalid_input', 'Message is empty')
 
     const session = await this.sessionForApproval(sessionId)
 
@@ -281,7 +282,10 @@ export class ChatService {
     const result = await loop.run({ session, prompt: text, model, history, signal })
 
     if (result.run.status !== 'completed') {
-      throw new Error(`${result.error?.code ?? 'RUN_FAILED'}: ${result.error?.message ?? result.run.status}`)
+      throw new ChatError(
+        'run_failed',
+        `${result.error?.code ?? 'RUN_FAILED'}: ${result.error?.message ?? result.run.status}`,
+      )
     }
 
     return this.listMessages(sessionId)
@@ -329,11 +333,11 @@ async function normalizeWorkspacePath(inputPath: string): Promise<string> {
   try {
     real = await realpath(candidate)
   } catch {
-    throw new Error(`工作区目录不存在：${inputPath}`)
+    throw new ChatError('not_found', `工作区目录不存在：${inputPath}`)
   }
   const info = await stat(real)
   if (!info.isDirectory()) {
-    throw new Error(`工作区路径不是目录：${inputPath}`)
+    throw new ChatError('invalid_input', `工作区路径不是目录：${inputPath}`)
   }
   return real
 }

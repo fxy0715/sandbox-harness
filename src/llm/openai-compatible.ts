@@ -79,6 +79,18 @@ export interface OpenAiCompatibleConfig {
 }
 
 /**
+ * True when the environment targets the cmaiot router: explicit provider
+ * `cmaiot` / `onerouter-cmaiot`, or no provider with a cmaiot API key or a
+ * cmaiot base URL present.
+ */
+function isCmaiotConfigured(env: NodeJS.ProcessEnv, provider: string | undefined): boolean {
+  if (provider === 'cmaiot' || provider === 'onerouter-cmaiot') return true
+  if (provider !== undefined) return false
+  const baseUrl = env['SANDBOX_HARNESS_BASE_URL']?.trim()
+  return Boolean(env[CMAIOT_API_KEY_ENV]?.trim()) || (baseUrl?.includes('cmaiot.cn') ?? false)
+}
+
+/**
  * Resolves provider settings from the environment:
  * `SANDBOX_HARNESS_PROVIDER=workbuddy|wb` reads the WorkBuddy model list;
  * `cmaiot` (or the default when a cmaiot key/base URL is present) uses the
@@ -129,10 +141,7 @@ export function loadOpenAiCompatibleConfig(
     }
   }
 
-  const cmaiotMode =
-    provider === 'cmaiot' ||
-    provider === 'onerouter-cmaiot' ||
-    (provider === undefined && (Boolean(cmaiotKey) || (configuredBaseUrl?.includes('cmaiot.cn') ?? false)))
+  const cmaiotMode = isCmaiotConfigured(env, provider)
 
   const apiKey = cmaiotMode ? cmaiotKey || genericKey : genericKey || cmaiotKey
   if (!apiKey) {
@@ -169,12 +178,7 @@ export function resolveDefaultModel(env: NodeJS.ProcessEnv = process.env): strin
     }
   }
 
-  const configuredBaseUrl = env['SANDBOX_HARNESS_BASE_URL']?.trim()
-  const cmaiotConfigured =
-    provider === 'cmaiot' ||
-    provider === 'onerouter-cmaiot' ||
-    (provider === undefined &&
-      (Boolean(env[CMAIOT_API_KEY_ENV]?.trim()) || (configuredBaseUrl?.includes('cmaiot.cn') ?? false)))
+  const cmaiotConfigured = isCmaiotConfigured(env, provider)
 
   return cmaiotConfigured ? CMAIOT_DEFAULT_MODEL : 'fake'
 }
@@ -186,12 +190,7 @@ export function resolveDefaultModel(env: NodeJS.ProcessEnv = process.env): strin
 export function listAvailableModels(env: NodeJS.ProcessEnv = process.env): string[] {
   const provider = env['SANDBOX_HARNESS_PROVIDER']?.trim().toLowerCase()
   const explicit = env['SANDBOX_HARNESS_MODEL']?.trim()
-  const configuredBaseUrl = env['SANDBOX_HARNESS_BASE_URL']?.trim()
-  const cmaiotConfigured =
-    provider === 'cmaiot' ||
-    provider === 'onerouter-cmaiot' ||
-    (provider === undefined &&
-      (Boolean(env[CMAIOT_API_KEY_ENV]?.trim()) || (configuredBaseUrl?.includes('cmaiot.cn') ?? false)))
+  const cmaiotConfigured = isCmaiotConfigured(env, provider)
 
   const models: string[] = []
   if (provider === 'workbuddy' || provider === 'wb') {

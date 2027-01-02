@@ -4,7 +4,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import { streamSSE, type SSEStreamingApi } from 'hono/streaming'
 
-import { ApprovalGate, type ChatService, type DesktopChatEvent } from '../chat/index.js'
+import { ApprovalGate, ChatError, type ChatService, type DesktopChatEvent } from '../chat/index.js'
 
 const HEARTBEAT_MS = 25_000
 
@@ -111,9 +111,9 @@ export function createChatServer(options: ChatServerOptions): ChatServerApp {
   })
 
   app.onError((error, context) => {
-    // ChatService uses user-facing messages ("工作区不存在" etc.) to signal
-    // not-found cases; everything else is treated as a bad request.
-    const status = /不存在|not found|not exist/i.test(error.message) ? 404 : 400
+    // ChatError carries a stable code: not_found → 404, every other service
+    // error (validation, conflict, unsupported model, run failure) → 400.
+    const status = error instanceof ChatError && error.code === 'not_found' ? 404 : 400
     return context.json({ error: error.message }, status as 400 | 404)
   })
 

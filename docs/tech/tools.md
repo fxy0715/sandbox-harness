@@ -14,6 +14,7 @@
 - 输出默认上限 `20000` 字符；超出时截断并追加 `...[truncated]` 标记，结果 `truncated: true`。
 - 内置只读工具：`read_file`（带行号）、`glob`（支持 `**/*` 等模式，忽略 `.git`、`node_modules`、`dist`、`out`、`coverage`）、`grep`（正则逐行搜索，最多 500 条匹配）。
 - 工具路径通过 `resolveWorkspacePath` 校验，逃逸时返回 `PATH_OUTSIDE_WORKSPACE`。
+- `builtin/walk.ts`：`glob` 与 `grep` 共用的工作区文件遍历（递归列出普通文件，跳过 `.git`、`node_modules`、`dist`、`out`、`coverage`，逐项响应 `AbortSignal`）。
 - M1 只包含只读工具；写工具与审批在 M2 实现（见下），MCP 与网络工具待 M4。
 
 ### 当前实现（M2）

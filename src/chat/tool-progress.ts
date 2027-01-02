@@ -11,6 +11,7 @@ import {
   type ToolCompletedPayload,
 } from '../core/index.js'
 import type { DesktopApproval, DesktopChatMessage, DesktopTool } from './protocol.js'
+import { ChatError } from './errors.js'
 
 const APPROVAL_TIMEOUT = 5 * 60_000
 const MAX_PREVIEW = 4096
@@ -27,7 +28,7 @@ export class ApprovalGate {
 
   /** Shows the approval prompt and waits for decide()/deny() (or the timeout). */
   async ask(workspace: string, request: ApprovalRequest): Promise<ApprovalDecision> {
-    if (this.pending) throw new Error('已有待审批的调用')
+    if (this.pending) throw new ChatError('conflict', '已有待审批的调用')
     const id = randomUUID()
     const args = JSON.stringify(redactSensitive(request.call.arguments), null, 2) ?? 'null'
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -55,7 +56,7 @@ export class ApprovalGate {
   /** Accepts a decision only for the currently pending request id. */
   decide(id: unknown, decision: unknown): void {
     if (!this.pending || this.pending.id !== id || (decision !== 'allow_once' && decision !== 'deny')) {
-      throw new Error('审批已失效或参数无效')
+      throw new ChatError('invalid_input', '审批已失效或参数无效')
     }
     this.pending.resolve(decision)
     delete this.pending
