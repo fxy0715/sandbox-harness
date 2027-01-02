@@ -37,7 +37,9 @@
 
 ```powershell
 pnpm install
-pnpm check       # 类型检查 + 单元测试 + 文档校验
+pnpm check       # 类型检查 + oxlint + Prettier 格式校验 + 单元测试 + 文档校验
+pnpm lint        # oxlint（TypeScript / React / Vitest / unicorn 等规则）
+pnpm format      # Prettier 格式化代码（Markdown 除外）
 pnpm docs:check  # 仅校验文档链接与模块映射
 pnpm test:watch  # 监听模式跑测试
 pnpm build       # 构建核心到 dist/ 与桌面端到 out/
@@ -60,11 +62,11 @@ pnpm dist:desktop   # 生成 Windows NSIS 安装包与 latest.yml（release/）
 
 本地凭据可写入项目根目录的 `.env`（已被 `.gitignore` 忽略）：`pnpm dev`、`pnpm serve`、`pnpm db:init` 与桌面端启动脚本会自动读取该文件（`SANDBOX_HARNESS_MYSQL_*`、模型密钥等），无需每次手动设置环境变量；已存在的环境变量优先于 `.env`。
 
-发布桌面端：把 `package.json` 的 `version` 提升到新版本，提交后创建并推送对应的 `v*` tag（当前版本 v0.1.4）：
+发布桌面端：把 `package.json` 的 `version` 提升到新版本，提交后创建并推送对应的 `v*` tag（当前版本 v0.1.5）：
 
 ```powershell
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.5
+git push origin v0.1.5
 ```
 
 `.github/workflows/release.yml` 会检查 tag 与版本一致、运行 `pnpm check`、构建 Windows 安装包，并自动创建 GitHub Release 上传安装包、blockmap 与 `latest.yml`。

@@ -35,7 +35,7 @@ type Subscriber = (message: { executionId: string; event: DesktopChatEvent }) =>
 async function readJsonObject(context: { req: { json(): Promise<unknown> } }): Promise<Record<string, unknown>> {
   try {
     const parsed = await context.req.json()
-    return parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : {}
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
   } catch {
     return {}
   }
@@ -115,7 +115,8 @@ export function createChatServer(options: ChatServerOptions): ChatServerApp {
   app.get('/workspaces', async (context) => context.json(await chatService.listWorkspaces()))
 
   app.delete('/workspaces/:id', async (context) =>
-    context.json(await chatService.deleteWorkspace(context.req.param('id'))))
+    context.json(await chatService.deleteWorkspace(context.req.param('id'))),
+  )
 
   app.get('/models', (context) => context.json(chatService.listModels()))
 
@@ -126,15 +127,20 @@ export function createChatServer(options: ChatServerOptions): ChatServerApp {
 
   app.post('/sessions', async (context) => {
     const body = await readJsonObject(context)
-    return context.json(await chatService.createSession({
-      ...(typeof body.title === 'string' ? { title: body.title } : {}),
-      ...(typeof body.workspaceId === 'string' && body.workspaceId.length > 0 ? { workspaceId: body.workspaceId } : {}),
-      ...(typeof body.model === 'string' ? { model: body.model } : {}),
-    }))
+    return context.json(
+      await chatService.createSession({
+        ...(typeof body.title === 'string' ? { title: body.title } : {}),
+        ...(typeof body.workspaceId === 'string' && body.workspaceId.length > 0
+          ? { workspaceId: body.workspaceId }
+          : {}),
+        ...(typeof body.model === 'string' ? { model: body.model } : {}),
+      }),
+    )
   })
 
   app.get('/sessions/:id/messages', async (context) =>
-    context.json(await chatService.listMessages(context.req.param('id'))))
+    context.json(await chatService.listMessages(context.req.param('id'))),
+  )
 
   app.post('/sessions/:id/model', async (context) => {
     const body = await readJsonObject(context)
@@ -172,7 +178,8 @@ export function createChatServer(options: ChatServerOptions): ChatServerApp {
     const executionId = randomUUID()
     const controller = new AbortController()
     const gate = new ApprovalGate((request) =>
-      broadcast(sessionId, { executionId, event: { type: 'approval', sessionId, request } }))
+      broadcast(sessionId, { executionId, event: { type: 'approval', sessionId, request } }),
+    )
     executions.set(executionId, { sessionId, controller, gate })
 
     const finish = (status: string, errorCode?: string): void => {
@@ -183,18 +190,22 @@ export function createChatServer(options: ChatServerOptions): ChatServerApp {
       })
     }
 
-    void chatService.sendMessage(
-      sessionId, prompt, gate,
-      (event) => broadcast(sessionId, { executionId, event }),
-      controller.signal, mode,
-    )
+    void chatService
+      .sendMessage(
+        sessionId,
+        prompt,
+        gate,
+        (event) => broadcast(sessionId, { executionId, event }),
+        controller.signal,
+        mode,
+      )
       .then(() => finish('completed'))
       .catch((error: unknown) => {
         if (controller.signal.aborted) {
           finish('cancelled')
           return
         }
-        const code = error instanceof Error ? error.message.split(':')[0] ?? 'RUN_FAILED' : 'RUN_FAILED'
+        const code = error instanceof Error ? (error.message.split(':')[0] ?? 'RUN_FAILED') : 'RUN_FAILED'
         finish('failed', code)
       })
 

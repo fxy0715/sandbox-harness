@@ -99,12 +99,7 @@ export function replayEvents(events: HarnessEvent[]): ReplayedState {
   }
 }
 
-function updateRun(
-  runs: Map<string, Run>,
-  runId: string | undefined,
-  status: Run['status'],
-  endedAt: string,
-): void {
+function updateRun(runs: Map<string, Run>, runId: string | undefined, status: Run['status'], endedAt: string): void {
   if (!runId) return
   const run = runs.get(runId)
   if (!run) return

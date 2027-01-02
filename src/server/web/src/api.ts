@@ -1,6 +1,11 @@
 import type {
-  ApprovalMode, DesktopApproval, DesktopChatEvent, DesktopChatMessage,
-  DesktopChatSession, DesktopTool, DesktopWorkspace,
+  ApprovalMode,
+  DesktopApproval,
+  DesktopChatEvent,
+  DesktopChatMessage,
+  DesktopChatSession,
+  DesktopTool,
+  DesktopWorkspace,
 } from '../../../chat/index.js'
 
 const TOKEN_KEY = 'sbh_server_token'
@@ -18,13 +23,13 @@ export type ApprovalDecision = 'allow_once' | 'deny'
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
-    headers: { Authorization: `Bearer ${readStoredToken()}`, ...(init?.headers ?? {}) },
+    headers: { Authorization: `Bearer ${readStoredToken()}`, ...init?.headers },
   })
   if (!response.ok) {
     const body = await response.json().catch(() => ({ error: response.statusText }))
     throw new Error((body as { error?: string }).error ?? `HTTP ${response.status}`)
   }
-  return await response.json() as T
+  return (await response.json()) as T
 }
 
 export const api = {
@@ -35,14 +40,12 @@ export const api = {
     request('/sessions', { method: 'POST', body: JSON.stringify({ workspaceId }) }),
   deleteSession: (id: string): Promise<void> =>
     request(`/sessions/${id}/actions`, { method: 'POST', body: JSON.stringify({ type: 'delete' }) }),
-  listMessages: (sessionId: string): Promise<DesktopChatMessage[]> =>
-    request(`/sessions/${sessionId}/messages`),
+  listMessages: (sessionId: string): Promise<DesktopChatMessage[]> => request(`/sessions/${sessionId}/messages`),
   startRun: (sessionId: string, prompt: string, mode: ApprovalMode = 'ask'): Promise<{ executionId: string }> =>
     request(`/sessions/${sessionId}/runs`, { method: 'POST', body: JSON.stringify({ prompt, mode }) }),
   decideApproval: (executionId: string, id: string, decision: ApprovalDecision): Promise<void> =>
     request(`/runs/${executionId}/approvals`, { method: 'POST', body: JSON.stringify({ id, decision }) }),
-  cancelRun: (executionId: string): Promise<void> =>
-    request(`/runs/${executionId}/cancel`, { method: 'POST' }),
+  cancelRun: (executionId: string): Promise<void> => request(`/runs/${executionId}/cancel`, { method: 'POST' }),
 }
 
 export interface ChatStreamHandlers {
@@ -55,7 +58,9 @@ export interface ChatStreamHandlers {
 
 /** Subscribes to the server SSE channel for one session; returns a close handle. */
 export function subscribeEvents(sessionId: string, handlers: ChatStreamHandlers): () => void {
-  const source = new EventSource(`/events?sessionId=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(readStoredToken())}`)
+  const source = new EventSource(
+    `/events?sessionId=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(readStoredToken())}`,
+  )
   let running = ''
   source.addEventListener('ready', () => handlers.onReady?.())
   source.addEventListener('chat', (raw) => {
@@ -77,4 +82,12 @@ export function subscribeEvents(sessionId: string, handlers: ChatStreamHandlers)
   return () => source.close()
 }
 
-export type { ApprovalMode, DesktopApproval, DesktopChatEvent, DesktopChatMessage, DesktopChatSession, DesktopTool, DesktopWorkspace }
+export type {
+  ApprovalMode,
+  DesktopApproval,
+  DesktopChatEvent,
+  DesktopChatMessage,
+  DesktopChatSession,
+  DesktopTool,
+  DesktopWorkspace,
+}

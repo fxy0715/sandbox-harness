@@ -76,9 +76,7 @@ export const runShellTool: ToolDefinition<z.infer<typeof inputSchema>> = {
         fail(
           Object.assign(
             new Error(
-              kind === 'timeout'
-                ? `Command timed out after ${timeoutMs}ms`
-                : 'Command cancelled by AbortSignal',
+              kind === 'timeout' ? `Command timed out after ${timeoutMs}ms` : 'Command cancelled by AbortSignal',
             ),
             { code: kind === 'timeout' ? 'TOOL_TIMEOUT' : 'TOOL_CANCELLED', meta: { timedOut: kind === 'timeout' } },
           ),

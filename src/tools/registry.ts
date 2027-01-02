@@ -2,14 +2,11 @@ import { z } from 'zod'
 
 import type { ToolCall } from '../core/types.js'
 import type { LlmToolSchema } from '../llm/types.js'
-import type { ToolContext, ToolDefinition, ToolExecutionResult, ToolOutput } from './types.js'
+import type { ToolContext, ToolDefinition, ToolExecutionResult } from './types.js'
 
 export const DEFAULT_MAX_OUTPUT_CHARS = 20000
 
-export function truncateOutput(
-  output: string,
-  maxChars: number,
-): { content: string; truncated: boolean } {
+export function truncateOutput(output: string, maxChars: number): { content: string; truncated: boolean } {
   if (output.length <= maxChars) return { content: output, truncated: false }
 
   const marker = '\n...[truncated]'
@@ -63,8 +60,7 @@ export class ToolRegistry {
       const raw = await definition.execute(parsed.data, context)
       const output = typeof raw === 'string' ? raw : raw.content
       const meta = typeof raw === 'string' ? undefined : raw.meta
-      const maxChars =
-        context.maxOutputChars ?? definition.maxOutputChars ?? DEFAULT_MAX_OUTPUT_CHARS
+      const maxChars = context.maxOutputChars ?? definition.maxOutputChars ?? DEFAULT_MAX_OUTPUT_CHARS
       const { content, truncated } = truncateOutput(output, maxChars)
       return { content, isError: false, truncated, ...(meta !== undefined ? { meta } : {}) }
     } catch (error) {
@@ -88,11 +84,7 @@ export class ToolRegistry {
   }
 }
 
-function errorResult(
-  code: string,
-  message: string,
-  meta?: Record<string, unknown>,
-): ToolExecutionResult {
+function errorResult(code: string, message: string, meta?: Record<string, unknown>): ToolExecutionResult {
   return {
     content: JSON.stringify({ code, message }),
     isError: true,

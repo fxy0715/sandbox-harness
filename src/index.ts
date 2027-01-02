@@ -1,2 +1,2 @@
-// Public package entry. Real exports arrive with the M1 domain modules.
+// Public package entry point. Module APIs are exported from their own index files.
 export {}

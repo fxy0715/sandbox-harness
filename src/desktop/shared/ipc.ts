@@ -26,13 +26,10 @@ export const DESKTOP_API_KEY = 'desktop' as const
 
 import type {
   ApprovalMode,
-  DesktopApproval,
   DesktopChatEvent,
   DesktopChatMessage,
   DesktopChatSession,
-  DesktopMessagePart,
   DesktopModelOption,
-  DesktopTool,
   DesktopWorkspace,
   SessionAction,
 } from '../../chat/protocol.js'
@@ -70,7 +67,12 @@ export interface DesktopApi {
   deleteWorkspace(id: string): Promise<DesktopWorkspace[]>
   manageSession(id: string, action: SessionAction): Promise<void>
   listSessions(workspaceId?: string): Promise<DesktopChatSession[]>
-  createSession(input?: { title?: string; workspaceId?: string; model?: string; fullAccess?: boolean }): Promise<DesktopChatSession>
+  createSession(input?: {
+    title?: string
+    workspaceId?: string
+    model?: string
+    fullAccess?: boolean
+  }): Promise<DesktopChatSession>
   listMessages(sessionId: string): Promise<DesktopChatMessage[]>
   sendMessage(sessionId: string, prompt: string, mode?: ApprovalMode): Promise<DesktopChatMessage[]>
   listModels(): Promise<DesktopModelOption[]>

@@ -36,11 +36,37 @@ function sessionCreated(): HarnessEvent {
 
 describe('recoverSnapshot (JSONL crash recovery)', () => {
   it('marks runs without terminal events as interrupted and preserves assistant text', () => {
-    const snapshot = recoverSnapshot([
-      sessionCreated(),
-      event({ runId: 'run-1', type: 'run.started', payload: { run: { id: 'run-1', sessionId: 'session-1', status: 'running', model: 'fake', startedAt: '2027-01-01T00:00:01.000Z' } } }),
-      event({ runId: 'run-1', type: 'message.appended', payload: { id: 'm1', sessionId: 'session-1', runId: 'run-1', seq: 2, role: 'assistant', content: [{ type: 'text', text: 'partial answer' }] } }),
-    ], { now: '2027-01-01T01:00:00.000Z' })
+    const snapshot = recoverSnapshot(
+      [
+        sessionCreated(),
+        event({
+          runId: 'run-1',
+          type: 'run.started',
+          payload: {
+            run: {
+              id: 'run-1',
+              sessionId: 'session-1',
+              status: 'running',
+              model: 'fake',
+              startedAt: '2027-01-01T00:00:01.000Z',
+            },
+          },
+        }),
+        event({
+          runId: 'run-1',
+          type: 'message.appended',
+          payload: {
+            id: 'm1',
+            sessionId: 'session-1',
+            runId: 'run-1',
+            seq: 2,
+            role: 'assistant',
+            content: [{ type: 'text', text: 'partial answer' }],
+          },
+        }),
+      ],
+      { now: '2027-01-01T01:00:00.000Z' },
+    )
 
     expect(snapshot.runs[0]).toMatchObject({ id: 'run-1', status: 'interrupted', endedAt: '2027-01-01T01:00:00.000Z' })
     expect(snapshot.recoveredRunIds).toEqual(['run-1'])
@@ -51,7 +77,19 @@ describe('recoverSnapshot (JSONL crash recovery)', () => {
   it('marks waiting_approval runs as interrupted', () => {
     const snapshot = recoverSnapshot([
       sessionCreated(),
-      event({ runId: 'run-1', type: 'run.started', payload: { run: { id: 'run-1', sessionId: 'session-1', status: 'waiting_approval', model: 'fake', startedAt: '2027-01-01T00:00:01.000Z' } } }),
+      event({
+        runId: 'run-1',
+        type: 'run.started',
+        payload: {
+          run: {
+            id: 'run-1',
+            sessionId: 'session-1',
+            status: 'waiting_approval',
+            model: 'fake',
+            startedAt: '2027-01-01T00:00:01.000Z',
+          },
+        },
+      }),
     ])
 
     expect(snapshot.runs[0]?.status).toBe('interrupted')
@@ -61,9 +99,29 @@ describe('recoverSnapshot (JSONL crash recovery)', () => {
   it('marks pending tool calls as interrupted while terminal ones stay untouched', () => {
     const snapshot = recoverSnapshot([
       sessionCreated(),
-      event({ runId: 'run-1', type: 'run.started', payload: { run: { id: 'run-1', sessionId: 'session-1', status: 'running', model: 'fake', startedAt: '2027-01-01T00:00:01.000Z' } } }),
-      event({ runId: 'run-1', type: 'tool.requested', payload: { id: 'call-1', name: 'run_shell', arguments: { command: 'pwd' }, status: 'pending' } }),
-      event({ runId: 'run-1', type: 'tool.requested', payload: { id: 'call-2', name: 'read_file', arguments: { path: 'README.md' }, status: 'pending' } }),
+      event({
+        runId: 'run-1',
+        type: 'run.started',
+        payload: {
+          run: {
+            id: 'run-1',
+            sessionId: 'session-1',
+            status: 'running',
+            model: 'fake',
+            startedAt: '2027-01-01T00:00:01.000Z',
+          },
+        },
+      }),
+      event({
+        runId: 'run-1',
+        type: 'tool.requested',
+        payload: { id: 'call-1', name: 'run_shell', arguments: { command: 'pwd' }, status: 'pending' },
+      }),
+      event({
+        runId: 'run-1',
+        type: 'tool.requested',
+        payload: { id: 'call-2', name: 'read_file', arguments: { path: 'README.md' }, status: 'pending' },
+      }),
       event({ runId: 'run-1', type: 'approval.resolved', payload: { callId: 'call-2', decision: 'allow_once' } }),
       event({ runId: 'run-1', type: 'tool.started', payload: { callId: 'call-2', startedAt: 1 } }),
     ])
@@ -79,16 +137,60 @@ describe('recoverSnapshot (JSONL crash recovery)', () => {
   it('keeps denied, completed, failed and cancelled terminal states as-is', () => {
     const snapshot = recoverSnapshot([
       sessionCreated(),
-      event({ runId: 'run-1', type: 'run.started', payload: { run: { id: 'run-1', sessionId: 'session-1', status: 'running', model: 'fake', startedAt: '2027-01-01T00:00:01.000Z' } } }),
-      event({ runId: 'run-1', type: 'tool.requested', payload: { id: 'call-1', name: 'write_file', arguments: {}, status: 'pending' } }),
+      event({
+        runId: 'run-1',
+        type: 'run.started',
+        payload: {
+          run: {
+            id: 'run-1',
+            sessionId: 'session-1',
+            status: 'running',
+            model: 'fake',
+            startedAt: '2027-01-01T00:00:01.000Z',
+          },
+        },
+      }),
+      event({
+        runId: 'run-1',
+        type: 'tool.requested',
+        payload: { id: 'call-1', name: 'write_file', arguments: {}, status: 'pending' },
+      }),
       event({ runId: 'run-1', type: 'approval.resolved', payload: { callId: 'call-1', decision: 'deny' } }),
-      event({ runId: 'run-1', type: 'tool.requested', payload: { id: 'call-2', name: 'read_file', arguments: {}, status: 'pending' } }),
+      event({
+        runId: 'run-1',
+        type: 'tool.requested',
+        payload: { id: 'call-2', name: 'read_file', arguments: {}, status: 'pending' },
+      }),
       event({ runId: 'run-1', type: 'tool.started', payload: { callId: 'call-2', startedAt: 1 } }),
-      event({ runId: 'run-1', type: 'tool.completed', payload: { result: { callId: 'call-2', content: 'ok', isError: false } } }),
-      event({ runId: 'run-1', type: 'tool.requested', payload: { id: 'call-3', name: 'read_file', arguments: {}, status: 'pending' } }),
+      event({
+        runId: 'run-1',
+        type: 'tool.completed',
+        payload: { result: { callId: 'call-2', content: 'ok', isError: false } },
+      }),
+      event({
+        runId: 'run-1',
+        type: 'tool.requested',
+        payload: { id: 'call-3', name: 'read_file', arguments: {}, status: 'pending' },
+      }),
       event({ runId: 'run-1', type: 'tool.started', payload: { callId: 'call-3', startedAt: 2 } }),
-      event({ runId: 'run-1', type: 'tool.completed', payload: { result: { callId: 'call-3', content: 'boom', isError: true } } }),
-      event({ runId: 'run-2', type: 'run.started', payload: { run: { id: 'run-2', sessionId: 'session-1', status: 'running', model: 'fake', startedAt: '2027-01-01T00:00:05.000Z' } } }),
+      event({
+        runId: 'run-1',
+        type: 'tool.completed',
+        payload: { result: { callId: 'call-3', content: 'boom', isError: true } },
+      }),
+      event({
+        runId: 'run-2',
+        type: 'run.started',
+        payload: {
+          run: {
+            id: 'run-2',
+            sessionId: 'session-1',
+            status: 'running',
+            model: 'fake',
+            startedAt: '2027-01-01T00:00:05.000Z',
+          },
+        },
+      }),
       event({ runId: 'run-2', type: 'run.cancelled', payload: { reason: 'user' } }),
     ])
 
@@ -106,7 +208,19 @@ describe('recoverSnapshot (JSONL crash recovery)', () => {
   it('is idempotent across repeated recoveries', () => {
     const events = [
       sessionCreated(),
-      event({ runId: 'run-1', type: 'run.started', payload: { run: { id: 'run-1', sessionId: 'session-1', status: 'running', model: 'fake', startedAt: '2027-01-01T00:00:01.000Z' } } }),
+      event({
+        runId: 'run-1',
+        type: 'run.started',
+        payload: {
+          run: {
+            id: 'run-1',
+            sessionId: 'session-1',
+            status: 'running',
+            model: 'fake',
+            startedAt: '2027-01-01T00:00:01.000Z',
+          },
+        },
+      }),
     ]
     const first = recoverSnapshot(events, { now: '2027-01-01T01:00:00.000Z' })
     const second = recoverSnapshot(events, { now: '2027-01-01T01:00:00.000Z' })
@@ -118,9 +232,36 @@ describe('recoverSnapshot (JSONL crash recovery)', () => {
     try {
       const store = new JsonlEventStore(dataDir)
       await store.append(sessionCreated())
-      await store.append(event({ runId: 'run-1', type: 'run.started', payload: { run: { id: 'run-1', sessionId: 'session-1', status: 'running', model: 'fake', startedAt: '2027-01-01T00:00:01.000Z' } } }))
+      await store.append(
+        event({
+          runId: 'run-1',
+          type: 'run.started',
+          payload: {
+            run: {
+              id: 'run-1',
+              sessionId: 'session-1',
+              status: 'running',
+              model: 'fake',
+              startedAt: '2027-01-01T00:00:01.000Z',
+            },
+          },
+        }),
+      )
       await store.append(event({ runId: 'run-1', type: 'model.delta', payload: { text: 'partial' } }))
-      await store.append(event({ runId: 'run-1', type: 'message.appended', payload: { id: 'm1', sessionId: 'session-1', runId: 'run-1', seq: 4, role: 'assistant', content: [{ type: 'text', text: 'partial answer' }] } }))
+      await store.append(
+        event({
+          runId: 'run-1',
+          type: 'message.appended',
+          payload: {
+            id: 'm1',
+            sessionId: 'session-1',
+            runId: 'run-1',
+            seq: 4,
+            role: 'assistant',
+            content: [{ type: 'text', text: 'partial answer' }],
+          },
+        }),
+      )
 
       // Simulate a restart: a fresh store instance replays the same log.
       const restarted = new JsonlEventStore(dataDir)

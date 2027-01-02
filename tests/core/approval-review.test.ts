@@ -19,7 +19,10 @@ afterEach(async () => {
 })
 
 const call: ToolCall = {
-  name: 'write_file', id: 'first', status: 'pending', arguments: { path: 'new.txt', content: 'hello' },
+  name: 'write_file',
+  id: 'first',
+  status: 'pending',
+  arguments: { path: 'new.txt', content: 'hello' },
 }
 
 it('reviews calls separately without tools, persists the decision and falls back on overwrites', async () => {
@@ -33,7 +36,11 @@ it('reviews calls separately without tools, persists the decision and falls back
     { content: 'done' },
   ])
   const result = await new AgentLoop({
-    events, llm, tools: createBuiltInToolRegistry(), approvalMode: 'assist', approvalHandler: manual,
+    events,
+    llm,
+    tools: createBuiltInToolRegistry(),
+    approvalMode: 'assist',
+    approvalHandler: manual,
   }).run({ session, prompt: 'Create new.txt' })
   expect(result.run.status).toBe('completed')
   expect(result.usage.totalTokens).toBe(7)
@@ -86,7 +93,12 @@ it('only skips per-call approval in full mode, while preserving the read-only po
       { content: 'done' },
     ])
     await new AgentLoop({
-      events, llm, policy, tools: createBuiltInToolRegistry(), approvalMode: 'full', approvalHandler: manual,
+      events,
+      llm,
+      policy,
+      tools: createBuiltInToolRegistry(),
+      approvalMode: 'full',
+      approvalHandler: manual,
     }).run({ session, prompt: 'update existing.md' })
     expect(manual).not.toHaveBeenCalled()
     expect(llm.requests).toHaveLength(2)

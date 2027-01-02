@@ -59,13 +59,18 @@ describe('AgentLoop', () => {
       return append(event)
     }
     const loop = new AgentLoop({
-      events, tools: createBuiltInToolRegistry(),
+      events,
+      tools: createBuiltInToolRegistry(),
       llm: {
         async streamChat(_request, emit) {
           emit({ type: 'text_delta', text: 'a' })
           emit({ type: 'text_delta', text: 'b' })
-          return { content: 'ab', toolCalls: [], finishReason: 'stop',
-            usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } }
+          return {
+            content: 'ab',
+            toolCalls: [],
+            finishReason: 'stop',
+            usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+          }
         },
       },
     })
@@ -108,28 +113,15 @@ describe('AgentLoop', () => {
     expect(secondRequest?.messages.at(-1)?.content).toContain('hello world')
 
     const stored = await events.read(session.id)
-    expect(stored.map((item) => item.seq)).toEqual(
-      Array.from({ length: stored.length }, (_, index) => index + 1),
-    )
+    expect(stored.map((item) => item.seq)).toEqual(Array.from({ length: stored.length }, (_, index) => index + 1))
     expect(stored.map((item) => item.type)).toEqual(
-      expect.arrayContaining([
-        'run.started',
-        'tool.requested',
-        'tool.started',
-        'tool.completed',
-        'run.completed',
-      ]),
+      expect.arrayContaining(['run.started', 'tool.requested', 'tool.started', 'tool.completed', 'run.completed']),
     )
 
     const state = replayEvents(stored)
     expect(state.runs[0]?.status).toBe('completed')
     expect(state.toolCalls[0]?.status).toBe('succeeded')
-    expect(state.messages.map((message) => message.role)).toEqual([
-      'user',
-      'assistant',
-      'tool',
-      'assistant',
-    ])
+    expect(state.messages.map((message) => message.role)).toEqual(['user', 'assistant', 'tool', 'assistant'])
   })
 
   it('backfills tool failures as isError results instead of aborting the run', async () => {
@@ -191,7 +183,8 @@ describe('AgentLoop', () => {
     expect(state.runs[0]?.status).toBe('failed')
     const failedEvent = (await events.read(session.id)).at(-1)
     expect(failedEvent?.type).toBe('run.failed')
-    expect((failedEvent?.payload as { error: { code: string } }).error.code).toBe('MAX_TURNS_EXCEEDED')
+    const failedPayload = failedEvent?.payload as { error: { code: string } } | undefined
+    expect(failedPayload?.error.code).toBe('MAX_TURNS_EXCEEDED')
   })
 
   it('records run.cancelled when the signal is already aborted', async () => {
@@ -229,9 +222,7 @@ describe('AgentLoop', () => {
         controller.abort()
         return {
           content: 'partial',
-          toolCalls: [
-            { id: 'call-1', name: 'read_file', arguments: { path: 'hello.txt' }, status: 'pending' },
-          ],
+          toolCalls: [{ id: 'call-1', name: 'read_file', arguments: { path: 'hello.txt' }, status: 'pending' }],
           finishReason: 'tool_calls',
           usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
         }

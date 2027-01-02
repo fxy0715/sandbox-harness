@@ -50,7 +50,6 @@ describeMySql('chat server run flow', () => {
   const chatService = new ChatService({ env: process.env })
   const { app } = createChatServer({ chatService, token: TOKEN })
   const sessionIds: string[] = []
-  const workspaceIds: string[] = []
   let workspaceRoot = ''
   let existingWorkspaceId = ''
 
@@ -67,7 +66,8 @@ describeMySql('chat server run flow', () => {
       // Reuse the workspace created by a previous test in this suite.
       const session = (await (
         await app.request('/sessions', {
-          method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
+          method: 'POST',
+          headers: { ...auth, 'Content-Type': 'application/json' },
           body: JSON.stringify({ workspaceId: existingWorkspaceId, model: 'fake' }),
         })
       ).json()) as { id: string }
@@ -76,7 +76,8 @@ describeMySql('chat server run flow', () => {
     }
     const workspaces = (await (
       await app.request('/workspaces', {
-        method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
+        method: 'POST',
+        headers: { ...auth, 'Content-Type': 'application/json' },
         body: JSON.stringify({ rootPath: workspaceRoot, name }),
       })
     ).json()) as Array<{ id: string; rootPath: string }>
@@ -86,7 +87,8 @@ describeMySql('chat server run flow', () => {
     existingWorkspaceId = workspaceId
     const session = (await (
       await app.request('/sessions', {
-        method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
+        method: 'POST',
+        headers: { ...auth, 'Content-Type': 'application/json' },
         body: JSON.stringify({ workspaceId, model: 'fake' }),
       })
     ).json()) as { id: string }
@@ -107,7 +109,8 @@ describeMySql('chat server run flow', () => {
     const { sessionId } = await createWorkspaceAndSession('Server test')
 
     const runResponse = await app.request(`/sessions/${sessionId}/runs`, {
-      method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
+      method: 'POST',
+      headers: { ...auth, 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt: '你好', mode: 'ask' }),
     })
     expect(runResponse.status).toBe(202)
@@ -132,13 +135,15 @@ describeMySql('chat server run flow', () => {
 
   it('rejects unknown sessions and empty prompts', async () => {
     const missing = await app.request('/sessions/nope/runs', {
-      method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
+      method: 'POST',
+      headers: { ...auth, 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt: 'hi' }),
     })
     expect(missing.status).toBe(404)
 
     const empty = await app.request('/sessions/anything/runs', {
-      method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
+      method: 'POST',
+      headers: { ...auth, 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt: '   ' }),
     })
     expect(empty.status).toBe(400)
@@ -158,7 +163,8 @@ describeMySql('chat server run flow', () => {
     expect(decoder.decode(ready.value!)).toContain('event: ready')
 
     const runResponse = await app.request(`/sessions/${sessionId}/runs`, {
-      method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
+      method: 'POST',
+      headers: { ...auth, 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt: '只回复 OK，不要调用工具', mode: 'ask' }),
     })
     expect(runResponse.status).toBe(202)

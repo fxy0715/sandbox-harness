@@ -115,9 +115,7 @@ describe('OpenAiCompatibleAdapter', () => {
   it('turns an SSE error object in HTTP 200 into a controlled error without raw body', async () => {
     const { baseUrl } = await listen((_body, response) => {
       response.writeHead(200, { 'Content-Type': 'text/event-stream' })
-      response.write(
-        'data: {"error":{"message":"super-secret-provider-detail","type":"rate_limit_exceeded"}}\n\n',
-      )
+      response.write('data: {"error":{"message":"super-secret-provider-detail","type":"rate_limit_exceeded"}}\n\n')
       response.end()
     })
 
@@ -163,9 +161,7 @@ describe('OpenAiCompatibleAdapter', () => {
   })
 
   it('loads API credentials and endpoint only from environment variables', () => {
-    expect(() => loadOpenAiCompatibleConfig({})).toThrowError(
-      expect.objectContaining({ code: 'MODEL_CONFIG_ERROR' }),
-    )
+    expect(() => loadOpenAiCompatibleConfig({})).toThrowError(expect.objectContaining({ code: 'MODEL_CONFIG_ERROR' }))
     const config = loadOpenAiCompatibleConfig({
       SANDBOX_HARNESS_API_KEY: 'sk-test-secret',
       SANDBOX_HARNESS_BASE_URL: 'http://localhost:9999/v1/',
@@ -236,12 +232,7 @@ describe('OpenAiCompatibleAdapter', () => {
       }
 
       expect(resolveDefaultModel(env)).toBe('Auto')
-      expect(listAvailableModels(env)).toEqual([
-        'Auto',
-        'GLM-5.3-Flash',
-        'Encrypted-Model',
-        'fake',
-      ])
+      expect(listAvailableModels(env)).toEqual(['Auto', 'GLM-5.3-Flash', 'Encrypted-Model', 'fake'])
       expect(loadOpenAiCompatibleConfig(env, 'GLM-5.3-Flash')).toMatchObject({
         apiKey: 'wb-test-key-2',
         baseUrl: 'http://127.0.0.1:5678/v1',
@@ -253,10 +244,7 @@ describe('OpenAiCompatibleAdapter', () => {
         expect.objectContaining({ code: 'MODEL_CONFIG_ERROR' }),
       )
       expect(
-        loadOpenAiCompatibleConfig(
-          { ...env, SANDBOX_HARNESS_API_KEY: 'env-fallback-key' },
-          'Encrypted-Model',
-        ),
+        loadOpenAiCompatibleConfig({ ...env, SANDBOX_HARNESS_API_KEY: 'env-fallback-key' }, 'Encrypted-Model'),
       ).toMatchObject({
         apiKey: 'env-fallback-key',
         baseUrl: 'http://127.0.0.1:4321/v1',

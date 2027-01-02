@@ -66,9 +66,9 @@ export function App() {
       if (event.sessionId !== activeSessionIdRef.current) return
 
       if (event.type === 'session_title') {
-        setSessions((previous) => previous.map((session) =>
-          session.id === event.sessionId ? { ...session, title: event.title } : session,
-        ))
+        setSessions((previous) =>
+          previous.map((session) => (session.id === event.sessionId ? { ...session, title: event.title } : session)),
+        )
       } else if (event.type === 'text_delta' || event.type === 'reasoning_delta' || event.type === 'tool_update') {
         setSteps((previous) => appendStep(previous, event))
       } else if (event.type === 'approval') {
@@ -170,7 +170,8 @@ export function App() {
   }, [activeSessionId])
 
   const activeSession = sessions.find((session) => session.id === activeSessionId) ?? null
-  const selectedModel = activeSession?.defaultModel ?? draftModel ?? models.find((model) => model.isDefault)?.id ?? models[0]?.id ?? 'fake'
+  const selectedModel =
+    activeSession?.defaultModel ?? draftModel ?? models.find((model) => model.isDefault)?.id ?? models[0]?.id ?? 'fake'
   const canAssist = selectedModel !== 'fake'
   const activeWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? null
   const chooseWorkspace = (id: string) => {
@@ -178,9 +179,10 @@ export function App() {
     setWorkspaceQuery('')
     selectWorkspace(id)
   }
-  const modelOptions: DesktopModelOption[] = activeSession && !models.some((model) => model.id === activeSession.defaultModel)
-    ? [{ id: activeSession.defaultModel, label: activeSession.defaultModel }, ...models]
-    : models
+  const modelOptions: DesktopModelOption[] =
+    activeSession && !models.some((model) => model.id === activeSession.defaultModel)
+      ? [{ id: activeSession.defaultModel, label: activeSession.defaultModel }, ...models]
+      : models
   const startChat = (): void => {
     if (sending || changingMode || loadingSessions) return
     if (activeSessionId) {
@@ -204,17 +206,23 @@ export function App() {
     setError(null)
     try {
       await window.desktop.manageSession(id, action)
-      setSessions((previous) => previous.flatMap((item) => {
-        if (item.id !== id) return [item]
-        switch (action.type) {
-          case 'delete': return []
-          case 'rename': return [{ ...item, title: action.title }]
-          case 'pin':
-          case 'unpin': return [{ ...item, pinned: action.type === 'pin' }]
-          case 'archive':
-          case 'restore': return [{ ...item, archived: action.type === 'archive' }]
-        }
-      }))
+      setSessions((previous) =>
+        previous.flatMap((item) => {
+          if (item.id !== id) return [item]
+          switch (action.type) {
+            case 'delete':
+              return []
+            case 'rename':
+              return [{ ...item, title: action.title }]
+            case 'pin':
+            case 'unpin':
+              return [{ ...item, pinned: action.type === 'pin' }]
+            case 'archive':
+            case 'restore':
+              return [{ ...item, archived: action.type === 'archive' }]
+          }
+        }),
+      )
       if (action.type === 'archive' || action.type === 'delete') {
         if (activeSessionId === id) startChat()
         if (showArchive && archiveCount === 1) setShowArchive(false)
@@ -262,7 +270,9 @@ export function App() {
       setApprovalMode('ask')
       const updated = await window.desktop.setSessionModel(activeSessionId, model)
       setSessions((previous) =>
-        previous.map((session) => (session.id === updated.id ? { ...session, defaultModel: updated.defaultModel } : session)),
+        previous.map((session) =>
+          session.id === updated.id ? { ...session, defaultModel: updated.defaultModel } : session,
+        ),
       )
       setError(null)
     } catch (reason) {
@@ -285,8 +295,7 @@ export function App() {
 
   const decide = (decision: 'allow_once' | 'deny'): void => {
     if (!approval) return
-    void window.desktop.decideApproval(approval.id, decision)
-      .catch((reason: unknown) => setError(formatError(reason)))
+    void window.desktop.decideApproval(approval.id, decision).catch((reason: unknown) => setError(formatError(reason)))
   }
 
   const sendMessage = async (): Promise<void> => {
@@ -407,15 +416,21 @@ export function App() {
         transcript={transcript}
         composer={composer}
         onInputChange={setInput}
-        onSend={() => { void sendMessage() }}
+        onSend={() => {
+          void sendMessage()
+        }}
         onScrollToLatest={scrollToLatest}
         onFollowChange={(following) => {
           follow.current = following
           setShowLatest(!following)
         }}
         onCreateWorkspace={() => setCreatingWorkspace(true)}
-        onChangeApprovalMode={(mode) => { void changeApprovalMode(mode) }}
-        onChangeModel={(model) => { void changeModel(model) }}
+        onChangeApprovalMode={(mode) => {
+          void changeApprovalMode(mode)
+        }}
+        onChangeModel={(model) => {
+          void changeModel(model)
+        }}
         onDecide={decide}
       />
     </div>

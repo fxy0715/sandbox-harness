@@ -262,8 +262,8 @@ export class AgentLoop {
             if (decision.type === 'ask') {
               const argsSummary = summarizeValue(call.arguments)
               const fullAccess = this.options.approvalMode === 'full'
-              const assisted = this.options.approvalMode === 'assist' &&
-                !approvalDenied && !!this.options.approvalHandler
+              const assisted =
+                this.options.approvalMode === 'assist' && !approvalDenied && !!this.options.approvalHandler
               const requested: ApprovalRequestedPayload = {
                 ...(assisted ? { assisted: true } : {}),
                 callId: call.id,
@@ -277,7 +277,12 @@ export class AgentLoop {
               let review: ApprovalReview | undefined
               if (assisted) {
                 const result = await reviewToolCall(
-                  this.options.llm, run.model, prompt, session.workspaceRoot, call, signal,
+                  this.options.llm,
+                  run.model,
+                  prompt,
+                  session.workspaceRoot,
+                  call,
+                  signal,
                 )
                 throwIfAborted(signal)
                 if (result.usage) totalUsage = addUsage(totalUsage, result.usage)

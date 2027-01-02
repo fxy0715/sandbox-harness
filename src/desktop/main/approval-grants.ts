@@ -57,16 +57,15 @@ export class ApprovalGrants<TKey extends object = object> {
    * `expected` is the snapshot read before the async create: if the grant was
    * replaced in the meantime this is a no-op.
    */
-  bindCreatedSession(
-    owner: TKey,
-    expected: ApprovalGrant,
-    session: GrantSession,
-    fullAccess: boolean,
-  ): void {
+  bindCreatedSession(owner: TKey, expected: ApprovalGrant, session: GrantSession, fullAccess: boolean): void {
     if (this.grants.get(owner) !== expected) return
     this.grants.delete(owner)
-    if (fullAccess && expected.sessionId === null && expected.workspaceId === session.workspaceId &&
-        expected.root === session.workspaceRoot) {
+    if (
+      fullAccess &&
+      expected.sessionId === null &&
+      expected.workspaceId === session.workspaceId &&
+      expected.root === session.workspaceRoot
+    ) {
       this.grants.set(owner, { ...expected, sessionId: session.id })
     }
   }

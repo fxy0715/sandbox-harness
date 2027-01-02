@@ -27,11 +27,14 @@
     "pack:desktop": "pnpm build:desktop && electron-builder --dir",
     "dist:desktop": "pnpm build:desktop && electron-builder --publish never",
     "typecheck": "tsc --noEmit",
+    "lint": "oxlint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:watch": "vitest",
     "docs:check": "node scripts/check-docs.mjs",
-    "check": "pnpm typecheck && pnpm test && pnpm docs:check"
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm docs:check"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
@@ -42,6 +45,8 @@
     "electron": "^45.8.3",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "oxlint": "^1.100.0",
+    "prettier": "^3.10.3",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

@@ -24,9 +24,8 @@ try {
 }
 
 const mode = process.argv[2] === 'preview' ? 'preview' : 'dev'
-const result = spawnSync(
-  process.execPath,
-  ['node_modules/electron-vite/bin/electron-vite.js', mode],
-  { stdio: 'inherit', env: process.env },
-)
+const result = spawnSync(process.execPath, ['node_modules/electron-vite/bin/electron-vite.js', mode], {
+  stdio: 'inherit',
+  env: process.env,
+})
 process.exitCode = result.status ?? 1

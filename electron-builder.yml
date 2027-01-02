@@ -8,7 +8,7 @@ directories:
 files:
   - out/**/*
   - package.json
-  - "!**/*.map"
+  - '!**/*.map'
 
 win:
   target:

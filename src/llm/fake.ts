@@ -15,9 +15,7 @@ export interface FakeTurn {
   usage?: Partial<TokenUsage>
 }
 
-export type FakeTurnSource =
-  | FakeTurn[]
-  | ((request: LlmChatRequest, index: number) => FakeTurn | Promise<FakeTurn>)
+export type FakeTurnSource = FakeTurn[] | ((request: LlmChatRequest, index: number) => FakeTurn | Promise<FakeTurn>)
 
 export class FakeLlmAdapter implements LlmAdapter {
   readonly requests: LlmChatRequest[] = []
@@ -25,10 +23,7 @@ export class FakeLlmAdapter implements LlmAdapter {
 
   constructor(private readonly source: FakeTurnSource) {}
 
-  async streamChat(
-    request: LlmChatRequest,
-    onEvent: (event: LlmStreamEvent) => void,
-  ): Promise<LlmTurnResult> {
+  async streamChat(request: LlmChatRequest, onEvent: (event: LlmStreamEvent) => void): Promise<LlmTurnResult> {
     if (request.signal?.aborted) {
       throw createAbortError()
     }
@@ -39,8 +34,7 @@ export class FakeLlmAdapter implements LlmAdapter {
     })
 
     const index = this.turnIndex++
-    const turn =
-      typeof this.source === 'function' ? await this.source(request, index) : this.source[index]
+    const turn = typeof this.source === 'function' ? await this.source(request, index) : this.source[index]
 
     if (!turn) {
       throw new Error(`FakeLlmAdapter script exhausted at turn ${index + 1}`)
@@ -93,7 +87,9 @@ export function createDefaultFakeAdapter(scenario: FakeScenario = 'tools'): Fake
     // E2E scenario: propose a workspace write that requires user approval, then confirm.
     return new FakeLlmAdapter([
       {
-        toolCalls: [{ id: 'fake-write-1', name: 'write_file', arguments: { path: 'notes.txt', content: 'hello from e2e' } }],
+        toolCalls: [
+          { id: 'fake-write-1', name: 'write_file', arguments: { path: 'notes.txt', content: 'hello from e2e' } },
+        ],
         finishReason: 'tool_calls',
       },
       {

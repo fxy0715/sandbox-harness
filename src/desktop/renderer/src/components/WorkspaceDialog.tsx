@@ -45,9 +45,11 @@ export function WorkspaceDialog({ workspace, action, onUpdate, onClose }: Props)
     setError('')
     try {
       const api = window.desktop
-      const updated = deleting ? await api.deleteWorkspace(workspace.id)
-        : moved ? await api.editWorkspace(workspace.id, name.trim(), path)
-        : await api.renameWorkspace(workspace.id, name.trim())
+      const updated = deleting
+        ? await api.deleteWorkspace(workspace.id)
+        : moved
+          ? await api.editWorkspace(workspace.id, name.trim(), path)
+          : await api.renameWorkspace(workspace.id, name.trim())
       onClose()
       onUpdate(updated)
     } catch (reason) {
@@ -57,15 +59,23 @@ export function WorkspaceDialog({ workspace, action, onUpdate, onClose }: Props)
   }
 
   return (
-    <dialog ref={dialog} className="workspace-dialog" aria-label={labels[action]}
+    <dialog
+      ref={dialog}
+      className="workspace-dialog"
+      aria-label={labels[action]}
       onKeyDown={(event) => event.stopPropagation()}
-      onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}>
+      onCancel={(event) => {
+        event.preventDefault()
+        if (!busy) onClose()
+      }}
+    >
       <form onSubmit={(event) => void submit(event)}>
         <h2>{labels[action]}</h2>
         {deleting ? (
           <p>确定删除「{workspace.name}」及其全部对话记录？此操作无法撤销，本地文件不会被删除。</p>
         ) : (
-          <label>工作区名称
+          <label>
+            工作区名称
             <input value={name} maxLength={255} disabled={busy} onChange={(event) => setName(event.target.value)} />
           </label>
         )}
@@ -77,9 +87,15 @@ export function WorkspaceDialog({ workspace, action, onUpdate, onClose }: Props)
                 <MenuIcon path={FOLDER_PATH} />
                 <span>{folderLabel}</span>
               </div>
-              <button className="directory-add" type="button" disabled={busy}
-                title="选择新文件夹，保存后替换当前目录" onClick={() => void pick()}>
-                <MenuIcon path="M12 5v14M5 12h14" />添加文件夹
+              <button
+                className="directory-add"
+                type="button"
+                disabled={busy}
+                title="选择新文件夹，保存后替换当前目录"
+                onClick={() => void pick()}
+              >
+                <MenuIcon path="M12 5v14M5 12h14" />
+                添加文件夹
               </button>
             </div>
             {moved && (
@@ -91,9 +107,14 @@ export function WorkspaceDialog({ workspace, action, onUpdate, onClose }: Props)
         )}
         {error && <p role="alert">{error}</p>}
         <footer>
-          <button type="button" onClick={onClose} disabled={busy}>取消</button>
-          <button type="submit" className={deleting ? 'danger' : 'primary'}
-            disabled={busy || (!deleting && (!name.trim() || (!moved && name.trim() === workspace.name)))}>
+          <button type="button" onClick={onClose} disabled={busy}>
+            取消
+          </button>
+          <button
+            type="submit"
+            className={deleting ? 'danger' : 'primary'}
+            disabled={busy || (!deleting && (!name.trim() || (!moved && name.trim() === workspace.name)))}
+          >
             {deleting ? '确认删除' : '保存'}
           </button>
         </footer>

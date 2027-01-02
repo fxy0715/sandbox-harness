@@ -34,13 +34,14 @@ MVP 阶段保持单包 `src/`；模块边界稳定后再拆 pnpm workspace，拆
 
 ## 常用命令
 
-`package.json` 的 scripts 是命令的唯一来源。提交前运行 `pnpm check`（typecheck + 单测 + 文档校验）；单独校验文档用 `pnpm docs:check`；`pnpm build` 构建核心（`dist/`）与桌面端（`out/`）；CLI 用 `pnpm dev -- run --model fake <prompt>` 或 `--model <name>`（真实模型读取 `SANDBOX_HARNESS_API_KEY` / `SANDBOX_HARNESS_BASE_URL`；`cmaiot` preset 读取 `ONEROUTER_CMAIOT_API_KEY` 并默认 `Auto` / `https://onerouter.cmaiot.cn/v1`；`SANDBOX_HARNESS_PROVIDER=workbuddy` 读取 `~/.workbuddy/models.json` 的模型列表/地址，但 WorkBuddy 的 apiKey 是 `$wbEncrypted` 加密对象不可直接复用，仍需 env 提供密钥；写操作需 `--policy workspaceWrite` 并 y/N 审批）；本地聊天服务用 `pnpm serve`（`--port` 或 `SANDBOX_HARNESS_SERVER_PORT`，默认 8787，启动时打印随机 Bearer 令牌，API 与 SSE 见 docs/tech/server.md）；桌面端开发用 `pnpm dev:desktop`（renderer HMR，main/preload 源码变更会自动重建并重启 Electron），预览生产构建用 `pnpm start:desktop`；打包用 `pnpm pack:desktop`（目录版）或 `pnpm dist:desktop`（NSIS 安装包，输出 `release/`，已忽略）；推送与 `package.json` 版本一致的 `v*` tag 会触发 `.github/workflows/release.yml` 自动构建并发布 GitHub Release；MySQL 建表用 `pnpm db:init`（读取 `SANDBOX_HARNESS_MYSQL_*` 环境变量）；Playwright E2E 用 `pnpm test:e2e`（先 `pnpm exec playwright install chromium`，运行时需本地 MySQL 凭据环境变量）。
+`package.json` 的 scripts 是命令的唯一来源。提交前运行 `pnpm check`（typecheck + oxlint + prettier format check + 单测 + 文档校验）；单独检查代码用 `pnpm lint`（oxlint），格式化用 `pnpm format`（prettier），单独校验文档用 `pnpm docs:check`；`pnpm build` 构建核心（`dist/`）与桌面端（`out/`）；CLI 用 `pnpm dev -- run --model fake <prompt>` 或 `--model <name>`（真实模型读取 `SANDBOX_HARNESS_API_KEY` / `SANDBOX_HARNESS_BASE_URL`；`cmaiot` preset 读取 `ONEROUTER_CMAIOT_API_KEY` 并默认 `Auto` / `https://onerouter.cmaiot.cn/v1`；`SANDBOX_HARNESS_PROVIDER=workbuddy` 读取 `~/.workbuddy/models.json` 的模型列表/地址，但 WorkBuddy 的 apiKey 是 `$wbEncrypted` 加密对象不可直接复用，仍需 env 提供密钥；写操作需 `--policy workspaceWrite` 并 y/N 审批）；本地聊天服务用 `pnpm serve`（`--port` 或 `SANDBOX_HARNESS_SERVER_PORT`，默认 8787，启动时打印随机 Bearer 令牌，API 与 SSE 见 docs/tech/server.md）；桌面端开发用 `pnpm dev:desktop`（renderer HMR，main/preload 源码变更会自动重建并重启 Electron），预览生产构建用 `pnpm start:desktop`；打包用 `pnpm pack:desktop`（目录版）或 `pnpm dist:desktop`（NSIS 安装包，输出 `release/`，已忽略）；推送与 `package.json` 版本一致的 `v*` tag 会触发 `.github/workflows/release.yml` 自动构建并发布 GitHub Release；MySQL 建表用 `pnpm db:init`（读取 `SANDBOX_HARNESS_MYSQL_*` 环境变量）；Playwright E2E 用 `pnpm test:e2e`（先 `pnpm exec playwright install chromium`，运行时需本地 MySQL 凭据环境变量）。
 
 本地凭据放在项目根 `.env`（gitignored；不入库）即可：`pnpm dev`、`pnpm serve`、`pnpm db:init` 以 `--env-file-if-exists=.env` 自动加载，桌面端 `pnpm dev:desktop` / `pnpm start:desktop` 经 `scripts/run-desktop.mjs` 加载 `.env` 并清除 DSH 终端注入的 `ELECTRON_RUN_AS_NODE`。
 
 ## 开发约定
 
 - 代码、标识符、代码注释用英文；文档与对用户的回复用简体中文，`README.en.md` 是 `README.md` 的英文镜像。
+- 代码风格由 Prettier（`.prettierrc.json`：无分号、单引号、printWidth 120）与 oxlint（`.oxlintrc.json`：correctness 为 error，关闭 React Compiler 的 set-state-in-effect 与三项 vitest 风格规则）强制，`pnpm check` 会校验 lint 与格式。
 - 遵循架构不变量：显式状态机、只追加事件、最小权限、输出有界、错误可见。需要偏离时先改架构文档或写 ADR。
 - API Key 等凭据只从环境变量或凭据存储读取，不写入代码、日志、会话事件与前端可见字段。
 - 测试使用 fake LLM adapter / mock SSE server，确定性优先，不消耗真实 token。

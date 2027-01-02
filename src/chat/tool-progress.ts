@@ -1,8 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import {
-  redactSensitive, summarizeValue,
-  type ApprovalDecision, type ApprovalRequest, type ApprovalRequestedPayload, type ApprovalResolvedPayload,
-  type HarnessEvent, type ToolCall, type ToolCompletedPayload,
+  redactSensitive,
+  summarizeValue,
+  type ApprovalDecision,
+  type ApprovalRequest,
+  type ApprovalRequestedPayload,
+  type ApprovalResolvedPayload,
+  type HarnessEvent,
+  type ToolCall,
+  type ToolCompletedPayload,
 } from '../core/index.js'
 import type { DesktopApproval, DesktopChatMessage, DesktopTool } from './protocol.js'
 
@@ -23,9 +29,14 @@ export class ApprovalGate {
       return await new Promise<ApprovalDecision>((resolve) => {
         this.pending = { id, resolve }
         timer = setTimeout(() => this.deny(), APPROVAL_TIMEOUT)
-        const notice = request.review === 'manual' ? '模型建议由你确认'
-          : request.review === 'restricted' ? '超出自动审批范围，请手动确认'
-          : request.review === 'unavailable' ? '风险评估未完成，请手动确认' : undefined
+        const notice =
+          request.review === 'manual'
+            ? '模型建议由你确认'
+            : request.review === 'restricted'
+              ? '超出自动审批范围，请手动确认'
+              : request.review === 'unavailable'
+                ? '风险评估未完成，请手动确认'
+                : undefined
         this.publish({ id, workspace, name: request.toolName, args, ...(notice ? { notice } : {}) })
       })
     } finally {
@@ -58,7 +69,10 @@ export class ToolProjection {
     if (event.type === 'tool.requested') {
       const call = event.payload as ToolCall
       const tool: DesktopTool = {
-        id: event.id, name: call.name, args: summarizeValue(call.arguments, 1024), state: 'pending',
+        id: event.id,
+        name: call.name,
+        args: summarizeValue(call.arguments, 1024),
+        state: 'pending',
       }
       this.active.set(run, tool)
       return tool
@@ -101,8 +115,14 @@ export function toolHistory(events: HarnessEvent[]): DesktopChatMessage[] {
     const tool = projection.update(event)
     if (tool && event.type === 'tool.requested') {
       messages.push({
-        id: event.id, sessionId: event.sessionId, runId: event.runId ?? '',
-        seq: event.seq, role: 'tool', content: [], createdAt: event.createdAt, tool,
+        id: event.id,
+        sessionId: event.sessionId,
+        runId: event.runId ?? '',
+        seq: event.seq,
+        role: 'tool',
+        content: [],
+        createdAt: event.createdAt,
+        tool,
       })
     }
   }

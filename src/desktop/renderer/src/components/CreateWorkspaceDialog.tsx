@@ -47,8 +47,15 @@ export function CreateWorkspaceDialog({ onCreated, onClose }: Props) {
   }
 
   return (
-    <dialog ref={dialog} className="create-workspace" aria-labelledby="create-workspace-title"
-      onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}>
+    <dialog
+      ref={dialog}
+      className="create-workspace"
+      aria-labelledby="create-workspace-title"
+      onCancel={(event) => {
+        event.preventDefault()
+        if (!busy) onClose()
+      }}
+    >
       <form onSubmit={(event) => void submit(event)}>
         <header>
           <h2 id="create-workspace-title">新建工作区</h2>
@@ -58,9 +65,17 @@ export function CreateWorkspaceDialog({ onCreated, onClose }: Props) {
         </header>
         <label htmlFor="workspace-name">工作区名称</label>
         <div className="workspace-name-field">
-          <span><MenuIcon path={FOLDER_PATH} /></span>
-          <input id="workspace-name" maxLength={255} disabled={busy} value={displayName}
-            placeholder="输入名称或使用文件夹名称" onChange={(event) => setName(event.target.value)} />
+          <span>
+            <MenuIcon path={FOLDER_PATH} />
+          </span>
+          <input
+            id="workspace-name"
+            maxLength={255}
+            disabled={busy}
+            value={displayName}
+            placeholder="输入名称或使用文件夹名称"
+            onChange={(event) => setName(event.target.value)}
+          />
         </div>
         <div id="folder-caption">源文件夹</div>
         <div className="workspace-source" role="group" aria-labelledby="folder-caption">
@@ -69,7 +84,9 @@ export function CreateWorkspaceDialog({ onCreated, onClose }: Props) {
               <MenuIcon path={FOLDER_PATH} />
               <span>{folder}</span>
             </div>
-          ) : <span>在此电脑上添加文件夹</span>}
+          ) : (
+            <span>在此电脑上添加文件夹</span>
+          )}
           <button type="button" disabled={busy} onClick={() => void pick()}>
             <MenuIcon path="M13 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h6l2 3h8a2 2 0 0 1 2 2v3M2 10h20m-4 4v8m-8-4h8" />
             {path ? '更换文件夹' : '添加'}

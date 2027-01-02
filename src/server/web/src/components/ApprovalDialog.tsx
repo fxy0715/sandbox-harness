@@ -14,8 +14,12 @@ export function ApprovalDialog({ approval, onDecide }: Props) {
         <p className="approval-tool">{approval.name}</p>
         <pre className="approval-args">{approval.args}</pre>
         <div className="approval-actions">
-          <button data-testid="approval-allow" onClick={() => onDecide('allow_once')}>允许一次</button>
-          <button data-testid="approval-deny" className="danger" onClick={() => onDecide('deny')}>拒绝</button>
+          <button data-testid="approval-allow" onClick={() => onDecide('allow_once')}>
+            允许一次
+          </button>
+          <button data-testid="approval-deny" className="danger" onClick={() => onDecide('deny')}>
+            拒绝
+          </button>
         </div>
       </div>
     </div>

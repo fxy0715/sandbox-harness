@@ -20,7 +20,8 @@ test.afterAll(async () => {
   const match = workspaces.find((workspace) => workspace.name === 'E2E 临时工作区')
   if (match) {
     await fetch(`http://127.0.0.1:8790/workspaces/${match.id}`, {
-      method: 'DELETE', headers: { Authorization: `Bearer ${token}` },
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
     })
   }
   await import('node:fs/promises').then((fs) => fs.rm(workspaceRoot, { recursive: true, force: true }))
@@ -75,7 +76,9 @@ test('denied write keeps the workspace clean and shows the denial', async ({ pag
   await expect(page.getByTestId('approval-dialog')).toBeVisible({ timeout: 30_000 })
   await page.getByTestId('approval-deny').click()
 
-  await expect(page.getByTestId('tool-card').filter({ hasText: 'write_file' })).toContainText('denied', { timeout: 30_000 })
+  await expect(page.getByTestId('tool-card').filter({ hasText: 'write_file' })).toContainText('denied', {
+    timeout: 30_000,
+  })
   await expect(page.getByTestId('approval-dialog')).toBeHidden()
   // The denial is recorded as a tool result and the run still reaches a final answer.
   await expect(page.getByTestId('messages')).toContainText('E2E fake 流程完成', { timeout: 30_000 })

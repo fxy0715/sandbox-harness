@@ -35,15 +35,14 @@ interface GithubRelease {
 // Token is optional: public repositories work without one, private need a token
 // with repository read access (SANDBOX_HARNESS_GITHUB_TOKEN or GH_TOKEN).
 function readToken(): string | null {
-  return (
-    process.env['SANDBOX_HARNESS_GITHUB_TOKEN']?.trim() ||
-    process.env['GH_TOKEN']?.trim() ||
-    null
-  )
+  return process.env['SANDBOX_HARNESS_GITHUB_TOKEN']?.trim() || process.env['GH_TOKEN']?.trim() || null
 }
 
 function parseVersion(version: string): [number, number, number] {
-  const parts = version.replace(/^v/, '').split('.').map((part) => Number(part))
+  const parts = version
+    .replace(/^v/, '')
+    .split('.')
+    .map((part) => Number(part))
   return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0]
 }
 
@@ -83,11 +82,7 @@ function dirname0(path: string): string {
   return index > 0 ? path.slice(0, index) : '.'
 }
 
-async function downloadAsset(
-  asset: GithubAsset,
-  token: string | null,
-  destination: string,
-): Promise<void> {
+async function downloadAsset(asset: GithubAsset, token: string | null, destination: string): Promise<void> {
   const response = await githubFetch(
     `/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/assets/${asset.id}`,
     token,
@@ -160,8 +155,7 @@ async function checkForUpdate(token: string | null): Promise<void> {
   }
 
   const installer = release.assets.find(
-    (asset) =>
-      asset.name.startsWith(INSTALLER_ASSET_PREFIX) && asset.name.endsWith('.exe'),
+    (asset) => asset.name.startsWith(INSTALLER_ASSET_PREFIX) && asset.name.endsWith('.exe'),
   )
   if (!installer) {
     logger.warn('updater.no_installer', { latest: latestVersion })

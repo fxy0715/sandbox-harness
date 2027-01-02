@@ -3,8 +3,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
 
-const fromRoot = (relativePath: string): string =>
-  fileURLToPath(new URL(relativePath, import.meta.url))
+const fromRoot = (relativePath: string): string => fileURLToPath(new URL(relativePath, import.meta.url))
 
 function productionCsp(): Plugin {
   const policy = [

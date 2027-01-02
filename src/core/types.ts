@@ -1,10 +1,4 @@
-export type RunStatus =
-  | 'running'
-  | 'completed'
-  | 'failed'
-  | 'cancelled'
-  | 'waiting_approval'
-  | 'interrupted'
+export type RunStatus = 'running' | 'completed' | 'failed' | 'cancelled' | 'waiting_approval' | 'interrupted'
 
 export interface Session {
   id: string
@@ -51,14 +45,7 @@ export interface Message {
 }
 
 export type ToolCallStatus =
-  | 'pending'
-  | 'approved'
-  | 'denied'
-  | 'running'
-  | 'succeeded'
-  | 'failed'
-  | 'cancelled'
-  | 'interrupted'
+  'pending' | 'approved' | 'denied' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted'
 
 export interface ToolCall {
   id: string

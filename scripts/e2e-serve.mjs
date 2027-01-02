@@ -9,22 +9,20 @@ import { join } from 'node:path'
 const PORT = 8790
 
 if (!process.env.SANDBOX_HARNESS_MYSQL_USER || !process.env.SANDBOX_HARNESS_MYSQL_PASSWORD) {
-  console.error('E2E 需要本地 MySQL 凭据：请先设置 SANDBOX_HARNESS_MYSQL_USER / SANDBOX_HARNESS_MYSQL_PASSWORD 再运行 pnpm test:e2e。')
+  console.error(
+    'E2E 需要本地 MySQL 凭据：请先设置 SANDBOX_HARNESS_MYSQL_USER / SANDBOX_HARNESS_MYSQL_PASSWORD 再运行 pnpm test:e2e。',
+  )
   process.exit(1)
 }
 
-const child = spawn(
-  process.execPath,
-  ['node_modules/tsx/dist/cli.mjs', 'src/cli/index.ts', 'serve'],
-  {
-    env: {
-      ...process.env,
-      SANDBOX_HARNESS_SERVER_PORT: String(PORT),
-      SANDBOX_HARNESS_FAKE_SCENARIO: 'write',
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
+const child = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'src/cli/index.ts', 'serve'], {
+  env: {
+    ...process.env,
+    SANDBOX_HARNESS_SERVER_PORT: String(PORT),
+    SANDBOX_HARNESS_FAKE_SCENARIO: 'write',
   },
-)
+  stdio: ['ignore', 'pipe', 'pipe'],
+})
 
 let token = ''
 child.stdout.on('data', (chunk) => {

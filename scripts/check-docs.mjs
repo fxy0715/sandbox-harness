@@ -76,6 +76,4 @@ if (errors.length > 0) {
   process.exit(1)
 }
 
-console.log(
-  `Documentation check passed: ${markdownFiles.length} Markdown files, ${srcModules.length} module mappings.`,
-)
+console.log(`Documentation check passed: ${markdownFiles.length} Markdown files, ${srcModules.length} module mappings.`)

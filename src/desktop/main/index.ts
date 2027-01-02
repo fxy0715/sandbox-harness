@@ -30,13 +30,20 @@ if (!hasSingleInstanceLock) {
   void app.whenReady().then(() => {
     app.setAboutPanelOptions({ applicationName: app.getName(), applicationVersion: app.getVersion() })
     if (process.platform !== 'darwin') {
-      const menu = Menu.getApplicationMenu() ?? Menu.buildFromTemplate([
-        { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
-      ])
-      menu.append(new MenuItem({
-        label: 'About',
-        submenu: [{ label: `${app.getName()} v${app.getVersion()}`, role: 'about' }],
-      }))
+      const menu =
+        Menu.getApplicationMenu() ??
+        Menu.buildFromTemplate([
+          { role: 'fileMenu' },
+          { role: 'editMenu' },
+          { role: 'viewMenu' },
+          { role: 'windowMenu' },
+        ])
+      menu.append(
+        new MenuItem({
+          label: 'About',
+          submenu: [{ label: `${app.getName()} v${app.getVersion()}`, role: 'about' }],
+        }),
+      )
       Menu.setApplicationMenu(menu)
     }
     registerIpcHandlers()

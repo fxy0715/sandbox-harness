@@ -56,15 +56,10 @@ try {
   if (Number(indexRows[0].count) === 0) {
     await connection.query('ALTER TABLE sessions ADD INDEX idx_sessions_workspace (workspace_id, updated_at)')
   }
-  const [legacyRows] = await connection.query(
-    'SELECT DISTINCT workspace_root FROM sessions WHERE workspace_id IS NULL',
-  )
+  const [legacyRows] = await connection.query('SELECT DISTINCT workspace_root FROM sessions WHERE workspace_id IS NULL')
   for (const row of legacyRows) {
     const rootPath = String(row.workspace_root)
-    const [existing] = await connection.query(
-      'SELECT id FROM workspaces WHERE root_path = ? LIMIT 1',
-      [rootPath],
-    )
+    const [existing] = await connection.query('SELECT id FROM workspaces WHERE root_path = ? LIMIT 1', [rootPath])
     let workspaceId = existing[0]?.id
     if (!workspaceId) {
       workspaceId = randomUUID()
@@ -74,10 +69,10 @@ try {
         [workspaceId, basename(rootPath) || rootPath, rootPath, now, now],
       )
     }
-    await connection.query(
-      'UPDATE sessions SET workspace_id = ? WHERE workspace_root = ? AND workspace_id IS NULL',
-      [workspaceId, rootPath],
-    )
+    await connection.query('UPDATE sessions SET workspace_id = ? WHERE workspace_root = ? AND workspace_id IS NULL', [
+      workspaceId,
+      rootPath,
+    ])
   }
   const [rows] = await connection.query('SHOW TABLES')
   console.log(`MySQL schema ready in database "${database}":`)

@@ -65,12 +65,7 @@ describeMySql('MySqlEventStore integration', () => {
     const messages = await events.listMessages(sessionId)
     // firstUserPrompts reads JSON_EXTRACT(content, '$[0].text'); lock the stored shape.
     expect(messages[0]?.content).toEqual([{ type: 'text', text: 'hello mysql' }])
-    expect(messages.map((message) => message.role)).toEqual([
-      'user',
-      'assistant',
-      'tool',
-      'assistant',
-    ])
+    expect(messages.map((message) => message.role)).toEqual(['user', 'assistant', 'tool', 'assistant'])
     expect(messages.at(-1)?.content).toEqual([{ type: 'text', text: 'MySQL chat reply' }])
 
     await events.updateSessionModel(sessionId, 'GLM-5.3-Flash')
@@ -99,9 +94,7 @@ describeMySql('MySqlEventStore integration', () => {
         workspaceRoot: rootPath,
         defaultModel: 'fake',
       })
-      expect((await store.listSessionsByWorkspace(workspace.id)).map((item) => item.id)).toEqual([
-        session.id,
-      ])
+      expect((await store.listSessionsByWorkspace(workspace.id)).map((item) => item.id)).toEqual([session.id])
       expect((await store.listWorkspaces()).find((item) => item.id === workspace.id)?.sessionCount).toBe(1)
 
       expect(await store.listChatSessions(workspace.id)).toMatchObject([

@@ -19,8 +19,7 @@ export function ModelSelect({ options, value, disabled = false, onChange }: Mode
   const filteredOptions = normalizedQuery
     ? options.filter(
         (option) =>
-          option.label.toLowerCase().includes(normalizedQuery) ||
-          option.id.toLowerCase().includes(normalizedQuery),
+          option.label.toLowerCase().includes(normalizedQuery) || option.id.toLowerCase().includes(normalizedQuery),
       )
     : options
 

@@ -123,10 +123,7 @@ export class MySqlEventStore implements EventStore {
         )
       }
 
-      await connection.query('UPDATE sessions SET updated_at = ? WHERE id = ?', [
-        createdAt,
-        stored.sessionId,
-      ])
+      await connection.query('UPDATE sessions SET updated_at = ? WHERE id = ?', [createdAt, stored.sessionId])
       await connection.commit()
       return stored
     } catch (error) {
@@ -242,7 +239,11 @@ export class MySqlEventStore implements EventStore {
     }))
   }
 
-  async setSessionPreference(sessionId: string, field: 'custom_title' | 'pinned' | 'archived', value: string | boolean): Promise<void> {
+  async setSessionPreference(
+    sessionId: string,
+    field: 'custom_title' | 'pinned' | 'archived',
+    value: string | boolean,
+  ): Promise<void> {
     await this.pool.query(
       'INSERT INTO session_preferences (session_id, ??) VALUES (?, ?) ON DUPLICATE KEY UPDATE ?? = ?',
       [field, sessionId, value, field, value],
@@ -254,10 +255,11 @@ export class MySqlEventStore implements EventStore {
   }
 
   async updateSessionModel(sessionId: string, model: string): Promise<void> {
-    await this.pool.query(
-      'UPDATE sessions SET default_model = ?, updated_at = ? WHERE id = ?',
-      [model.slice(0, 128), new Date(), sessionId],
-    )
+    await this.pool.query('UPDATE sessions SET default_model = ?, updated_at = ? WHERE id = ?', [
+      model.slice(0, 128),
+      new Date(),
+      sessionId,
+    ])
   }
 
   async listWorkspaces(): Promise<Array<Workspace & { sessionCount: number }>> {
@@ -307,11 +309,7 @@ export class MySqlEventStore implements EventStore {
   }
 
   async renameWorkspace(id: string, name: string): Promise<void> {
-    await this.pool.query('UPDATE workspaces SET name = ?, updated_at = ? WHERE id = ?', [
-      name,
-      new Date(),
-      id,
-    ])
+    await this.pool.query('UPDATE workspaces SET name = ?, updated_at = ? WHERE id = ?', [name, new Date(), id])
   }
 
   async updateWorkspace(id: string, name: string, rootPath: string): Promise<void> {
@@ -319,14 +317,17 @@ export class MySqlEventStore implements EventStore {
     try {
       await connection.beginTransaction()
       const [rows] = await connection.query<RowDataPacket[]>(
-        'SELECT id FROM workspaces WHERE id = ? OR root_path = ? FOR UPDATE', [id, rootPath],
+        'SELECT id FROM workspaces WHERE id = ? OR root_path = ? FOR UPDATE',
+        [id, rootPath],
       )
       if (!rows.some((row) => row['id'] === id)) throw new Error('工作区不存在')
       if (rows.length > 1) throw new Error('该目录已被其他工作区使用')
-      await connection.query(
-        'UPDATE workspaces SET name = ?, root_path = ?, updated_at = ? WHERE id = ?',
-        [name, rootPath, new Date(), id],
-      )
+      await connection.query('UPDATE workspaces SET name = ?, root_path = ?, updated_at = ? WHERE id = ?', [
+        name,
+        rootPath,
+        new Date(),
+        id,
+      ])
       await connection.query('UPDATE sessions SET workspace_root = ? WHERE workspace_id = ?', [rootPath, id])
       await connection.commit()
     } catch (error) {

@@ -19,11 +19,7 @@ const UNRESOLVED_RUN_STATUSES: ReadonlySet<Run['status']> = new Set(['running', 
 // marked interrupted: the recovery itself never replays them (G5). Whether a call
 // is safe to retry is a read-only-tool decision that belongs to the caller, which
 // can consult the tool registry via the call name.
-const UNRESOLVED_TOOL_STATUSES: ReadonlySet<ToolCall['status']> = new Set([
-  'pending',
-  'approved',
-  'running',
-])
+const UNRESOLVED_TOOL_STATUSES: ReadonlySet<ToolCall['status']> = new Set(['pending', 'approved', 'running'])
 
 /**
  * Replays an event log and applies crash-recovery semantics (docs/tech/session.md §3):

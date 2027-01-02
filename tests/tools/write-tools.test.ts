@@ -68,10 +68,7 @@ describe('write_file and edit_file', () => {
     expect(ambiguous.isError).toBe(true)
     expect(JSON.parse(ambiguous.content)).toMatchObject({ code: 'EDIT_TARGET_NOT_UNIQUE' })
 
-    const traversal = await registry.execute(
-      call('write_file', { path: '../outside.txt', content: 'nope' }),
-      context,
-    )
+    const traversal = await registry.execute(call('write_file', { path: '../outside.txt', content: 'nope' }), context)
     expect(traversal.isError).toBe(true)
     expect(JSON.parse(traversal.content)).toMatchObject({ code: 'PATH_OUTSIDE_WORKSPACE' })
   })

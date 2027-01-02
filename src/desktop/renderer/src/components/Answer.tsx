@@ -24,9 +24,22 @@ function CopyButton({ value, label }: { value: string | (() => string); label: s
 
   return (
     <button type="button" className="copy-action" onClick={() => void copy()} aria-live="polite">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-        {feedback === '已复制' ? <path d="m4 12 5 5L20 6" /> : (
-          <><rect x="8" y="8" width="13" height="13" rx="3" /><path d="M15 5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2" /></>
+      <svg
+        width="15"
+        height="15"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        aria-hidden="true"
+      >
+        {feedback === '已复制' ? (
+          <path d="m4 12 5 5L20 6" />
+        ) : (
+          <>
+            <rect x="8" y="8" width="13" height="13" rx="3" />
+            <path d="M15 5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2" />
+          </>
         )}
       </svg>
       {feedback || label}
@@ -49,7 +62,11 @@ function CodeBlock({ children, language }: { children: ReactNode; language: stri
 
 const components: Components = {
   table({ children }) {
-    return <div className="table-scroll"><table>{children}</table></div>
+    return (
+      <div className="table-scroll">
+        <table>{children}</table>
+      </div>
+    )
   },
   pre({ children, node }) {
     const code = node?.children[0]
@@ -61,28 +78,46 @@ const components: Components = {
 const RichText = memo(function RichText({ text }: { text: string }) {
   return (
     <div className="markdown">
-      <Markdown components={components} remarkPlugins={[remarkGfm]}>{text}</Markdown>
+      <Markdown components={components} remarkPlugins={[remarkGfm]}>
+        {text}
+      </Markdown>
     </div>
   )
 })
 
 const toolLabels = {
-  pending: '准备中', reviewing: '模型评估中', waiting: '等待审批', running: '执行中', denied: '已拒绝',
-  failed: '失败', completed: '已完成', interrupted: '未收到结果',
+  pending: '准备中',
+  reviewing: '模型评估中',
+  waiting: '等待审批',
+  running: '执行中',
+  denied: '已拒绝',
+  failed: '失败',
+  completed: '已完成',
+  interrupted: '未收到结果',
 }
 
 const toolNames: Record<string, string> = {
-  read_file: '读取文件', write_file: '写入文件', edit_file: '编辑文件',
-  run_shell: '执行命令', glob: '查找文件', grep: '搜索内容',
+  read_file: '读取文件',
+  write_file: '写入文件',
+  edit_file: '编辑文件',
+  run_shell: '执行命令',
+  glob: '查找文件',
+  grep: '搜索内容',
 }
 
 function ProcessStep({ step }: { step: Step }) {
-  if ('text' in step) return (
-    <>
-      {step.thinking && <details className="thinking"><summary>思考过程</summary><pre>{step.thinking}</pre></details>}
-      {step.text && <RichText text={step.text} />}
-    </>
-  )
+  if ('text' in step)
+    return (
+      <>
+        {step.thinking && (
+          <details className="thinking">
+            <summary>思考过程</summary>
+            <pre>{step.thinking}</pre>
+          </details>
+        )}
+        {step.text && <RichText text={step.text} />}
+      </>
+    )
   return (
     <details className="tool-card" data-state={step.state}>
       <summary>
@@ -92,7 +127,9 @@ function ProcessStep({ step }: { step: Step }) {
         {step.durationMs !== undefined && step.state !== 'denied' && ` · ${step.durationMs} ms`}
         {step.truncated && ' · 输出已截断'}
       </summary>
-      <pre>{step.name} {step.args}</pre>
+      <pre>
+        {step.name} {step.args}
+      </pre>
       {step.output && <pre>{step.output}</pre>}
     </details>
   )
@@ -114,14 +151,17 @@ export function Answer({ steps, live = false }: { steps: Step[]; live?: boolean 
             {issues.length > 0 && <span> · {issues.length} 次未成功</span>}
           </summary>
           <div className="process-body">
-            {process.map((step, i) => <ProcessStep key={'id' in step ? step.id : i} step={step} />)}
+            {process.map((step, i) => (
+              <ProcessStep key={'id' in step ? step.id : i} step={step} />
+            ))}
           </div>
         </details>
       )}
       {answer && <ProcessStep step={answer} />}
       {live && !busy && (
         <div className="stream-state" role="status">
-          <i aria-hidden="true" />{answer?.text ? '正在回答' : '正在思考'}
+          <i aria-hidden="true" />
+          {answer?.text ? '正在回答' : '正在思考'}
         </div>
       )}
       {!live && answer?.text && <CopyButton value={answer.text} label="复制回答" />}
@@ -132,7 +172,10 @@ export function Answer({ steps, live = false }: { steps: Step[]; live?: boolean 
 export const Transcript = memo(function Transcript({ messages }: { messages: DesktopChatMessage[] }) {
   const turns: { id: string; question: string; steps: Step[] }[] = []
   for (const message of messages) {
-    const text = message.content.filter((part) => part.type === 'text').map((part) => part.text).join('')
+    const text = message.content
+      .filter((part) => part.type === 'text')
+      .map((part) => part.text)
+      .join('')
     if (message.role === 'user') {
       turns.push({ id: message.id, question: text, steps: [] })
       continue
@@ -141,13 +184,18 @@ export const Transcript = memo(function Transcript({ messages }: { messages: Des
     if (!turn) continue
     if (message.tool) turn.steps.push(message.tool)
     else if (message.role === 'assistant' && text) {
-      const thinking = message.content.filter((part) => part.type === 'thinking').map((part) => part.text).join('')
+      const thinking = message.content
+        .filter((part) => part.type === 'thinking')
+        .map((part) => part.text)
+        .join('')
       turn.steps.push({ text, thinking })
     }
   }
   return turns.map(({ id, question, steps }) => (
     <div key={id}>
-      <article className="message user"><div className="bubble">{question}</div></article>
+      <article className="message user">
+        <div className="bubble">{question}</div>
+      </article>
       {steps.length > 0 && <Answer steps={steps} />}
     </div>
   ))

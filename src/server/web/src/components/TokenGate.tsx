@@ -19,11 +19,9 @@ export function TokenGate({ error, onConnect }: Props) {
         onChange={(event) => setDraft(event.target.value)}
         placeholder="访问令牌"
       />
-      <button
-        data-testid="token-submit"
-        onClick={() => onConnect(draft)}
-        disabled={draft.trim().length === 0}
-      >连接</button>
+      <button data-testid="token-submit" onClick={() => onConnect(draft)} disabled={draft.trim().length === 0}>
+        连接
+      </button>
       {error && <p className="error">{error}</p>}
     </div>
   )

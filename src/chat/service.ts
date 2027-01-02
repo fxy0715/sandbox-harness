@@ -185,8 +185,11 @@ export class ChatService {
   }
 
   async sendMessage(
-    sessionId: string, prompt: string, approvals: ApprovalGate,
-    onEvent: (event: DesktopChatEvent) => void, signal: AbortSignal,
+    sessionId: string,
+    prompt: string,
+    approvals: ApprovalGate,
+    onEvent: (event: DesktopChatEvent) => void,
+    signal: AbortSignal,
     mode: ApprovalMode = 'ask',
   ): Promise<DesktopChatMessage[]> {
     const text = prompt.trim()
@@ -198,8 +201,12 @@ export class ChatService {
     const history = await this.buildHistory(sessionId)
     const progress = new ToolProjection()
     const emit = (event: HarnessEvent): void => {
-      if (event.type === 'message.appended' && !history.length && isDefaultTitle(session.title)
-        && (event.payload as { role: string }).role === 'user') {
+      if (
+        event.type === 'message.appended' &&
+        !history.length &&
+        isDefaultTitle(session.title) &&
+        (event.payload as { role: string }).role === 'user'
+      ) {
         onEvent({ type: 'session_title', sessionId, title: chatTitle(session.title, text) })
       }
 
@@ -245,16 +252,14 @@ export class ChatService {
           : 'Inspect before editing. File changes and shell commands require individual approval.',
         'Respect denials, do not retry denied actions, and report tool errors honestly.',
       ].join('\n'),
-      approvalHandler: (request) => signal.aborted ? 'deny' : approvals.ask(session.workspaceRoot, request),
+      approvalHandler: (request) => (signal.aborted ? 'deny' : approvals.ask(session.workspaceRoot, request)),
       logger: this.logger,
       onEvent: emit,
     })
     const result = await loop.run({ session, prompt: text, model, history, signal })
 
     if (result.run.status !== 'completed') {
-      throw new Error(
-        `${result.error?.code ?? 'RUN_FAILED'}: ${result.error?.message ?? result.run.status}`,
-      )
+      throw new Error(`${result.error?.code ?? 'RUN_FAILED'}: ${result.error?.message ?? result.run.status}`)
     }
 
     return this.listMessages(sessionId)

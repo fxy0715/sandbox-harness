@@ -17,5 +17,12 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["src", "tests", "vitest.config.ts", "electron.vite.config.ts", "vite.web.config.ts", "playwright.config.ts"]
+  "include": [
+    "src",
+    "tests",
+    "vitest.config.ts",
+    "electron.vite.config.ts",
+    "vite.web.config.ts",
+    "playwright.config.ts"
+  ]
 }

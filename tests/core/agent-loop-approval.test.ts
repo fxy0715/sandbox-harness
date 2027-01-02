@@ -3,12 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import {
-  AgentLoop,
-  SessionService,
-  type ApprovalHandler,
-  type Session,
-} from '../../src/core/index.js'
+import { AgentLoop, SessionService, type ApprovalHandler, type Session } from '../../src/core/index.js'
 import { FakeLlmAdapter } from '../../src/llm/index.js'
 import { MemoryEventStore, replayEvents } from '../../src/session/index.js'
 import { createBuiltInToolRegistry } from '../../src/tools/index.js'

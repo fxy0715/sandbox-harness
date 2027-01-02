@@ -30,8 +30,7 @@ async function main(): Promise<void> {
   process.exitCode = 1
 }
 
-const isDirectRun =
-  process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1])
+const isDirectRun = process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1])
 
 if (isDirectRun) {
   void main().catch((error: unknown) => {

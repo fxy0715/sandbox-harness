@@ -22,12 +22,19 @@ it('approves once, denies a second write, and replays the live results in order'
     const projection = new ToolProjection()
     const states: string[] = []
     const loop = new AgentLoop({
-      events, tools: createBuiltInToolRegistry(), policy: 'workspaceWrite',
-      llm: new FakeLlmAdapter([{ toolCalls: [
-        { name: 'write_file', arguments: { path: 'a.txt', content: 'hello' } },
-        { name: 'write_file', arguments: { path: 'b.txt', content: 'no' } },
-        { name: 'read_file', arguments: { path: 'a.txt' } },
-      ] }, { content: 'done' }]),
+      events,
+      tools: createBuiltInToolRegistry(),
+      policy: 'workspaceWrite',
+      llm: new FakeLlmAdapter([
+        {
+          toolCalls: [
+            { name: 'write_file', arguments: { path: 'a.txt', content: 'hello' } },
+            { name: 'write_file', arguments: { path: 'b.txt', content: 'no' } },
+            { name: 'read_file', arguments: { path: 'a.txt' } },
+          ],
+        },
+        { content: 'done' },
+      ]),
       approvalHandler: (request) => gate.ask(workspaceRoot, request),
       onEvent: (event) => {
         const tool = projection.update(event)
@@ -51,9 +58,15 @@ it('rejects invalid decisions, expires requests and prevents replay', async () =
   vi.useFakeTimers()
   try {
     let id = ''
-    const gate = new ApprovalGate((request) => { if (request) id = request.id })
+    const gate = new ApprovalGate((request) => {
+      if (request) id = request.id
+    })
     const request: ApprovalRequest = {
-      runId: 'r', toolName: 'run_shell', reason: '', toolDescription: '', argsSummary: '',
+      runId: 'r',
+      toolName: 'run_shell',
+      reason: '',
+      toolDescription: '',
+      argsSummary: '',
       call: { id: 'c', name: 'run_shell', arguments: { command: 'echo ok' }, status: 'pending' },
     }
     const pending = gate.ask('workspace', request)

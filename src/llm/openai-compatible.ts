@@ -33,9 +33,7 @@ export interface WorkBuddyModel {
 }
 
 export function loadWorkBuddyModels(env: NodeJS.ProcessEnv = process.env): WorkBuddyModel[] {
-  const file =
-    env['SANDBOX_HARNESS_WORKBUDDY_MODELS_FILE']?.trim() ||
-    join(homedir(), '.workbuddy', 'models.json')
+  const file = env['SANDBOX_HARNESS_WORKBUDDY_MODELS_FILE']?.trim() || join(homedir(), '.workbuddy', 'models.json')
 
   let raw: string
   try {
@@ -63,9 +61,7 @@ export function loadWorkBuddyModels(env: NodeJS.ProcessEnv = process.env): WorkB
         id: record['id'],
         url: record['url'],
         ...(typeof record['apiKey'] === 'string' ? { apiKey: record['apiKey'] } : {}),
-        ...(typeof record['useCustomProtocol'] === 'boolean'
-          ? { useCustomProtocol: record['useCustomProtocol'] }
-          : {}),
+        ...(typeof record['useCustomProtocol'] === 'boolean' ? { useCustomProtocol: record['useCustomProtocol'] } : {}),
       },
     ]
   })
@@ -88,8 +84,7 @@ export function loadOpenAiCompatibleConfig(
   const configuredBaseUrl = env['SANDBOX_HARNESS_BASE_URL']?.trim()
   const timeoutRaw = env['SANDBOX_HARNESS_MODEL_TIMEOUT_MS']?.trim()
   const timeout = timeoutRaw ? Number(timeoutRaw) : undefined
-  const timeoutOption =
-    timeout !== undefined && Number.isFinite(timeout) && timeout > 0 ? { timeoutMs: timeout } : {}
+  const timeoutOption = timeout !== undefined && Number.isFinite(timeout) && timeout > 0 ? { timeoutMs: timeout } : {}
 
   if (provider === 'workbuddy' || provider === 'wb') {
     const models = loadWorkBuddyModels(env)
@@ -99,16 +94,10 @@ export function loadOpenAiCompatibleConfig(
       : (models.find((item) => item.id === 'Auto') ?? models[0])
 
     if (!entry) {
-      throw new HarnessError(
-        'MODEL_CONFIG_ERROR',
-        `WorkBuddy model is not configured: ${requested ?? '(default)'}`,
-      )
+      throw new HarnessError('MODEL_CONFIG_ERROR', `WorkBuddy model is not configured: ${requested ?? '(default)'}`)
     }
     if (entry.useCustomProtocol) {
-      throw new HarnessError(
-        'MODEL_CONFIG_ERROR',
-        `WorkBuddy model ${entry.id} uses an unsupported custom protocol`,
-      )
+      throw new HarnessError('MODEL_CONFIG_ERROR', `WorkBuddy model ${entry.id} uses an unsupported custom protocol`)
     }
     const apiKey = entry.apiKey || genericKey || cmaiotKey
     if (!apiKey) {
@@ -132,8 +121,7 @@ export function loadOpenAiCompatibleConfig(
   const cmaiotMode =
     provider === 'cmaiot' ||
     provider === 'onerouter-cmaiot' ||
-    (provider === undefined &&
-      (Boolean(cmaiotKey) || (configuredBaseUrl?.includes('cmaiot.cn') ?? false)))
+    (provider === undefined && (Boolean(cmaiotKey) || (configuredBaseUrl?.includes('cmaiot.cn') ?? false)))
 
   const apiKey = cmaiotMode ? cmaiotKey || genericKey : genericKey || cmaiotKey
   if (!apiKey) {
@@ -143,10 +131,7 @@ export function loadOpenAiCompatibleConfig(
     )
   }
 
-  const baseUrl = (
-    configuredBaseUrl ||
-    (cmaiotMode ? CMAIOT_BASE_URL : DEFAULT_OPENAI_BASE_URL)
-  ).replace(/\/+$/, '')
+  const baseUrl = (configuredBaseUrl || (cmaiotMode ? CMAIOT_BASE_URL : DEFAULT_OPENAI_BASE_URL)).replace(/\/+$/, '')
   return {
     apiKey,
     baseUrl,
@@ -173,8 +158,7 @@ export function resolveDefaultModel(env: NodeJS.ProcessEnv = process.env): strin
     provider === 'cmaiot' ||
     provider === 'onerouter-cmaiot' ||
     (provider === undefined &&
-      (Boolean(env[CMAIOT_API_KEY_ENV]?.trim()) ||
-        (configuredBaseUrl?.includes('cmaiot.cn') ?? false)))
+      (Boolean(env[CMAIOT_API_KEY_ENV]?.trim()) || (configuredBaseUrl?.includes('cmaiot.cn') ?? false)))
 
   return cmaiotConfigured ? CMAIOT_DEFAULT_MODEL : 'fake'
 }
@@ -187,8 +171,7 @@ export function listAvailableModels(env: NodeJS.ProcessEnv = process.env): strin
     provider === 'cmaiot' ||
     provider === 'onerouter-cmaiot' ||
     (provider === undefined &&
-      (Boolean(env[CMAIOT_API_KEY_ENV]?.trim()) ||
-        (configuredBaseUrl?.includes('cmaiot.cn') ?? false)))
+      (Boolean(env[CMAIOT_API_KEY_ENV]?.trim()) || (configuredBaseUrl?.includes('cmaiot.cn') ?? false)))
 
   const models: string[] = []
   if (provider === 'workbuddy' || provider === 'wb') {
@@ -215,10 +198,7 @@ export function createOpenAiCompatibleAdapterFromEnv(
 export class OpenAiCompatibleAdapter implements LlmAdapter {
   constructor(private readonly config: OpenAiCompatibleConfig) {}
 
-  async streamChat(
-    request: LlmChatRequest,
-    onEvent: (event: LlmStreamEvent) => void,
-  ): Promise<LlmTurnResult> {
+  async streamChat(request: LlmChatRequest, onEvent: (event: LlmStreamEvent) => void): Promise<LlmTurnResult> {
     const fetchImpl = this.config.fetchImpl ?? globalThis.fetch
     const timeoutMs = this.config.timeoutMs ?? DEFAULT_MODEL_TIMEOUT_MS
     const timeoutSignal = AbortSignal.timeout(timeoutMs)
@@ -319,9 +299,7 @@ export class OpenAiCompatibleAdapter implements LlmAdapter {
         })
       }
 
-      const choices = Array.isArray(data['choices'])
-        ? (data['choices'] as Array<Record<string, unknown>>)
-        : []
+      const choices = Array.isArray(data['choices']) ? (data['choices'] as Array<Record<string, unknown>>) : []
       const choice = choices[0]
       const delta = (choice?.['delta'] ?? {}) as Record<string, unknown>
 
@@ -470,7 +448,13 @@ function toOpenAiMessage(message: LlmMessage): Record<string, unknown> {
 }
 
 function mapFinishReason(value: string, hasToolCalls: boolean): FinishReason {
-  if (value === 'stop' || value === 'tool_calls' || value === 'length' || value === 'content_filter' || value === 'error') {
+  if (
+    value === 'stop' ||
+    value === 'tool_calls' ||
+    value === 'length' ||
+    value === 'content_filter' ||
+    value === 'error'
+  ) {
     return value
   }
   if (value === 'function_call') return 'tool_calls'

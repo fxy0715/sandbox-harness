@@ -50,15 +50,37 @@ export interface ChatPanelProps {
 
 export function ChatPanel(props: ChatPanelProps) {
   const {
-    error, workspacesLoaded, activeWorkspace, activeWorkspaceId, activeSession, activeSessionId,
-    messages, sending, managing, changingMode, loadingSessions, steps, approvalMode, approval,
-    showLatest, input, canAssist, selectedModel, modelOptions, transcript, composer,
+    error,
+    workspacesLoaded,
+    activeWorkspace,
+    activeWorkspaceId,
+    activeSession,
+    activeSessionId,
+    messages,
+    sending,
+    managing,
+    changingMode,
+    loadingSessions,
+    steps,
+    approvalMode,
+    approval,
+    showLatest,
+    input,
+    canAssist,
+    selectedModel,
+    modelOptions,
+    transcript,
+    composer,
   } = props
 
   if (!activeWorkspace) {
     return (
       <main className="chat-panel">
-        {error ? <div className="error-banner" role="alert">{error}</div> : workspacesLoaded ? (
+        {error ? (
+          <div className="error-banner" role="alert">
+            {error}
+          </div>
+        ) : workspacesLoaded ? (
           <section className="empty-state workspace-empty">
             <div className="empty-icon">
               <WorkspaceIcon path={FOLDER_PATH} />
@@ -66,10 +88,15 @@ export function ChatPanel(props: ChatPanelProps) {
             <h2>添加工作区，开始聊天</h2>
             <p>选择电脑上的一个文件夹，作为新对话的工作目录。</p>
             <button type="button" onClick={props.onCreateWorkspace}>
-              <WorkspaceIcon path="M12 5v14M5 12h14" />添加工作区
+              <WorkspaceIcon path="M12 5v14M5 12h14" />
+              添加工作区
             </button>
           </section>
-        ) : <p className="empty-state" role="status">正在加载工作区…</p>}
+        ) : (
+          <p className="empty-state" role="status">
+            正在加载工作区…
+          </p>
+        )}
       </main>
     )
   }
@@ -93,7 +120,10 @@ export function ChatPanel(props: ChatPanelProps) {
         </div>
       )}
 
-      <section className="messages" ref={transcript} aria-label="对话内容"
+      <section
+        className="messages"
+        ref={transcript}
+        aria-label="对话内容"
         onScroll={(event) => {
           const panel = event.currentTarget
           props.onFollowChange(panel.scrollHeight - panel.scrollTop - panel.clientHeight < 48)
@@ -105,7 +135,14 @@ export function ChatPanel(props: ChatPanelProps) {
               S
             </div>
             <h2>今天想做点什么？</h2>
-            <p>可以直接提问，也可以让我查看工作区。{approvalMode === 'full' ? '当前对话可直接修改文件和执行命令。' : approvalMode === 'assist' ? '低风险操作将自动审批，其他操作由你确认。' : '修改文件或执行命令前会请你确认。'}</p>
+            <p>
+              可以直接提问，也可以让我查看工作区。
+              {approvalMode === 'full'
+                ? '当前对话可直接修改文件和执行命令。'
+                : approvalMode === 'assist'
+                  ? '低风险操作将自动审批，其他操作由你确认。'
+                  : '修改文件或执行命令前会请你确认。'}
+            </p>
             <div className="suggestion-chips">
               {SUGGESTIONS.map((suggestion) => (
                 <button
@@ -150,8 +187,12 @@ export function ChatPanel(props: ChatPanelProps) {
             <pre dir="ltr">{approval.args}</pre>
             <footer>
               <span>5 分钟未处理将自动拒绝</span>
-              <button type="button" onClick={() => props.onDecide('deny')}>拒绝</button>
-              <button type="button" onClick={() => props.onDecide('allow_once')}>允许一次</button>
+              <button type="button" onClick={() => props.onDecide('deny')}>
+                拒绝
+              </button>
+              <button type="button" onClick={() => props.onDecide('allow_once')}>
+                允许一次
+              </button>
             </footer>
           </section>
         )}

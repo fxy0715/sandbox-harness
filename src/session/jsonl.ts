@@ -11,15 +11,17 @@ export class JsonlEventStore implements EventStore {
 
   async append(event: NewHarnessEvent): Promise<HarnessEvent> {
     const previous = this.queues.get(event.sessionId) ?? Promise.resolve()
-    const next = previous.catch(() => undefined).then(async () => {
-      const events = await this.read(event.sessionId)
-      const seq = (events.at(-1)?.seq ?? 0) + 1
-      const stored: HarnessEvent = { ...event, seq }
+    const next = previous
+      .catch(() => undefined)
+      .then(async () => {
+        const events = await this.read(event.sessionId)
+        const seq = (events.at(-1)?.seq ?? 0) + 1
+        const stored: HarnessEvent = { ...event, seq }
 
-      await mkdir(this.dataDir, { recursive: true })
-      await appendFile(this.filePath(event.sessionId), `${JSON.stringify(stored)}\n`, 'utf8')
-      return stored
-    })
+        await mkdir(this.dataDir, { recursive: true })
+        await appendFile(this.filePath(event.sessionId), `${JSON.stringify(stored)}\n`, 'utf8')
+        return stored
+      })
 
     this.queues.set(event.sessionId, next)
 

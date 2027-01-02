@@ -17,9 +17,10 @@ export function serveCommand(args: string[]): void {
     console.log(USAGE)
     return
   }
-  const port = typeof parsed.values.port === 'string' && parsed.values.port.trim().length > 0
-    ? parsed.values.port.trim()
-    : undefined
+  const port =
+    typeof parsed.values.port === 'string' && parsed.values.port.trim().length > 0
+      ? parsed.values.port.trim()
+      : undefined
   const server = startChatServer({
     ...process.env,
     ...(port ? { SANDBOX_HARNESS_SERVER_PORT: port } : {}),
@@ -31,7 +32,10 @@ export function serveCommand(args: string[]): void {
   const stop = (): void => {
     if (stopping) return
     stopping = true
-    void server.stop().then(() => process.exit(0), () => process.exit(1))
+    void server.stop().then(
+      () => process.exit(0),
+      () => process.exit(1),
+    )
   }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)

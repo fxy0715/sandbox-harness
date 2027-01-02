@@ -6,7 +6,7 @@ export function appendStep(steps: Step[], event: DesktopChatEvent): Step[] {
   if (event.type === 'tool_update') {
     const index = steps.findIndex((step) => 'id' in step && step.id === event.tool.id)
     if (index < 0) return [...steps, event.tool]
-    return steps.map((step, i) => i === index ? event.tool : step)
+    return steps.map((step, i) => (i === index ? event.tool : step))
   }
   if (event.type !== 'text_delta' && event.type !== 'reasoning_delta') return steps
   const last = steps.at(-1)

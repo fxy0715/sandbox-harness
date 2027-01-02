@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createJsonLogger, redactSensitive, summarizeValue } from '../../src/core/index.js'
 
 describe('structured logger and redaction', () => {
-it('redacts sensitive keys and token patterns recursively', () => {
+  it('redacts sensitive keys and token patterns recursively', () => {
     const lines: string[] = []
     const logger = createJsonLogger({
       write: (line) => lines.push(line),
@@ -40,10 +40,7 @@ it('redacts sensitive keys and token patterns recursively', () => {
   })
 
   it('summarizes values after redaction and truncates long strings', () => {
-    const summary = summarizeValue(
-      { apiKey: 'sk-test-secret', content: 'x'.repeat(500) },
-      60,
-    )
+    const summary = summarizeValue({ apiKey: 'sk-test-secret', content: 'x'.repeat(500) }, 60)
     expect(summary).not.toContain('sk-test-secret')
     expect(summary.length).toBeLessThanOrEqual(60)
     expect(summary.endsWith('...')).toBe(true)

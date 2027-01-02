@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import { ApprovalGrants } from '../../src/desktop/main/approval-grants.js'
 
-interface Owner { name: string }
+interface Owner {
+  name: string
+}
 
 const owner = (name: string): Owner => ({ name })
 const grant = { sessionId: 's1', workspaceId: 'w1', root: '/ws' }

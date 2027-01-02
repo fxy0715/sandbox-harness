@@ -2,9 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { appendStep, type Step } from '../../../chat/answer-steps.js'
 import {
-  api, readStoredToken, storeToken, subscribeEvents,
-  type ApprovalMode, type DesktopApproval, type DesktopChatMessage,
-  type DesktopChatSession, type DesktopWorkspace,
+  api,
+  readStoredToken,
+  storeToken,
+  subscribeEvents,
+  type ApprovalMode,
+  type DesktopApproval,
+  type DesktopChatMessage,
+  type DesktopChatSession,
+  type DesktopWorkspace,
 } from './api.js'
 import { ApprovalDialog } from './components/ApprovalDialog.js'
 import { HistoryMessage, StreamingText } from './components/MessageItem.js'
@@ -30,7 +36,6 @@ export function App() {
   const closeStreamRef = useRef<(() => void) | null>(null)
 
   const runIdRef = useRef('')
-  runIdRef.current = runningId
 
   const refreshSessions = useCallback(async (wid: string): Promise<void> => {
     if (!wid) return
@@ -38,44 +43,51 @@ export function App() {
       const list = await api.listSessions(wid)
       const visible = list.filter((session) => !session.archived)
       setSessions([...visible.filter((session) => session.pinned), ...visible.filter((session) => !session.pinned)])
-    } catch (cause) { setError(String((cause as Error).message)) }
+    } catch (cause) {
+      setError(String((cause as Error).message))
+    }
   }, [])
 
-  const openSession = useCallback(async (sessionId: string): Promise<void> => {
-    closeStreamRef.current?.()
-    closeStreamRef.current = null
-    setStreamReady(false)
-    setApproval(null)
-    setSteps([])
-    setRunningId('')
-    setActiveId(sessionId)
-    setMessages(await api.listMessages(sessionId))
-    closeStreamRef.current = subscribeEvents(sessionId, {
-      onReady: () => setStreamReady(true),
-      onError: () => setStreamReady(false),
-      onEvent: (event) => {
-        if (event.type === 'approval' && event.request && runIdRef.current) {
-          setApproval(event.request)
-          return
-        }
-        if (event.type === 'session_title') {
-          void refreshSessions(workspaceId)
-          return
-        }
-        if (event.type === 'tool_update' || event.type === 'text_delta' || event.type === 'reasoning_delta') {
-          setSteps((current) => appendStep(current, event))
-        }
-      },
-      onFinished: () => {
-        setApproval(null)
-        setRunningId('')
-        void api.listMessages(sessionId).then((list) => {
-          setMessages(list)
-          setSteps([])
-        })
-      },
-    })
-  }, [refreshSessions, workspaceId])
+  const openSession = useCallback(
+    async (sessionId: string): Promise<void> => {
+      closeStreamRef.current?.()
+      closeStreamRef.current = null
+      setStreamReady(false)
+      setApproval(null)
+      setSteps([])
+      runIdRef.current = ''
+      setRunningId('')
+      setActiveId(sessionId)
+      setMessages(await api.listMessages(sessionId))
+      closeStreamRef.current = subscribeEvents(sessionId, {
+        onReady: () => setStreamReady(true),
+        onError: () => setStreamReady(false),
+        onEvent: (event) => {
+          if (event.type === 'approval' && event.request && runIdRef.current) {
+            setApproval(event.request)
+            return
+          }
+          if (event.type === 'session_title') {
+            void refreshSessions(workspaceId)
+            return
+          }
+          if (event.type === 'tool_update' || event.type === 'text_delta' || event.type === 'reasoning_delta') {
+            setSteps((current) => appendStep(current, event))
+          }
+        },
+        onFinished: () => {
+          setApproval(null)
+          runIdRef.current = ''
+          setRunningId('')
+          void api.listMessages(sessionId).then((list) => {
+            setMessages(list)
+            setSteps([])
+          })
+        },
+      })
+    },
+    [refreshSessions, workspaceId],
+  )
 
   useEffect(() => {
     if (!token) return
@@ -88,11 +100,12 @@ export function App() {
           setWorkspaceId(first.id)
           await refreshSessions(first.id)
         }
-      } catch (cause) { setError(String((cause as Error).message)) }
+      } catch (cause) {
+        setError(String((cause as Error).message))
+      }
     })()
     return () => closeStreamRef.current?.()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token])
+  }, [token, refreshSessions])
 
   const sendMessage = async (): Promise<void> => {
     const text = input.trim()
@@ -104,7 +117,9 @@ export function App() {
       const { executionId } = await api.startRun(activeId, text, 'ask' as ApprovalMode)
       runIdRef.current = executionId
       setRunningId(executionId)
-    } catch (cause) { setError(String((cause as Error).message)) }
+    } catch (cause) {
+      setError(String((cause as Error).message))
+    }
   }
 
   const createSession = async (): Promise<void> => {
@@ -113,7 +128,9 @@ export function App() {
       const session = await api.createSession(workspaceId)
       await refreshSessions(workspaceId)
       await openSession(session.id)
-    } catch (cause) { setError(String((cause as Error).message)) }
+    } catch (cause) {
+      setError(String((cause as Error).message))
+    }
   }
 
   const removeSession = async (id: string): Promise<void> => {
@@ -127,7 +144,9 @@ export function App() {
         setSteps([])
       }
       await refreshSessions(workspaceId)
-    } catch (cause) { setError(String((cause as Error).message)) }
+    } catch (cause) {
+      setError(String((cause as Error).message))
+    }
   }
 
   const decide = async (decision: 'allow_once' | 'deny'): Promise<void> => {
@@ -136,14 +155,19 @@ export function App() {
     setApproval(null)
     try {
       await api.decideApproval(runningId, id, decision)
-    } catch (cause) { setError(String((cause as Error).message)) }
+    } catch (cause) {
+      setError(String((cause as Error).message))
+    }
   }
 
   if (!token) {
     return (
       <TokenGate
         error={error}
-        onConnect={(value) => { storeToken(value); setToken(value) }}
+        onConnect={(value) => {
+          storeToken(value)
+          setToken(value)
+        }}
       />
     )
   }
@@ -176,11 +200,21 @@ export function App() {
         </header>
 
         <div className="messages" data-testid="messages">
-          {messages.map((message) => <HistoryMessage key={message.id} message={message} />)}
-          {steps.map((step, index) => 'id' in step
-            ? <ToolCard key={`step-${index}`} tool={step} />
-            : <StreamingText key={`step-${index}`} text={step.text} thinking={step.thinking} />)}
-          {runningId && <div className="running-hint" data-testid="running-hint">运行中…</div>}
+          {messages.map((message) => (
+            <HistoryMessage key={message.id} message={message} />
+          ))}
+          {steps.map((step, index) =>
+            'id' in step ? (
+              <ToolCard key={`step-${index}`} tool={step} />
+            ) : (
+              <StreamingText key={`step-${index}`} text={step.text} thinking={step.thinking} />
+            ),
+          )}
+          {runningId && (
+            <div className="running-hint" data-testid="running-hint">
+              运行中…
+            </div>
+          )}
         </div>
 
         {approval && <ApprovalDialog approval={approval} onDecide={(decision) => void decide(decision)} />}
@@ -199,11 +233,33 @@ export function App() {
             }}
             disabled={!activeId || runningId.length > 0 || !streamReady}
           />
-          {runningId
-            ? <button data-testid="cancel-run" onClick={() => void api.cancelRun(runningId).then(() => setError('')).catch((cause) => setError(String((cause as Error).message)))}>取消</button>
-            : <button data-testid="send" onClick={() => void sendMessage()} disabled={!activeId || !streamReady || input.trim().length === 0}>发送</button>}
+          {runningId ? (
+            <button
+              data-testid="cancel-run"
+              onClick={() =>
+                void api
+                  .cancelRun(runningId)
+                  .then(() => setError(''))
+                  .catch((cause) => setError(String((cause as Error).message)))
+              }
+            >
+              取消
+            </button>
+          ) : (
+            <button
+              data-testid="send"
+              onClick={() => void sendMessage()}
+              disabled={!activeId || !streamReady || input.trim().length === 0}
+            >
+              发送
+            </button>
+          )}
         </footer>
-        {error && <div className="error-banner" data-testid="error-banner">{error}</div>}
+        {error && (
+          <div className="error-banner" data-testid="error-banner">
+            {error}
+          </div>
+        )}
       </main>
     </div>
   )

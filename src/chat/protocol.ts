@@ -20,8 +20,7 @@ export interface DesktopWorkspace {
 }
 
 export type SessionAction =
-  | { type: 'rename'; title: string }
-  | { type: 'pin' | 'unpin' | 'archive' | 'restore' | 'delete' }
+  { type: 'rename'; title: string } | { type: 'pin' | 'unpin' | 'archive' | 'restore' | 'delete' }
 
 export interface DesktopChatSession {
   pinned: boolean

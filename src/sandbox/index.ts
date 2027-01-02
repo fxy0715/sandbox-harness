@@ -35,10 +35,7 @@ export async function resolveWorkspacePath(workspaceRoot: string, inputPath: str
   return targetReal
 }
 
-export async function resolveWorkspaceWritePath(
-  workspaceRoot: string,
-  inputPath: string,
-): Promise<string> {
+export async function resolveWorkspaceWritePath(workspaceRoot: string, inputPath: string): Promise<string> {
   const rootReal = await realpath(workspaceRoot)
   const candidate = buildCandidate(rootReal, inputPath)
 

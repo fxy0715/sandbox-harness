@@ -1,4 +1,10 @@
-export { createDefaultFakeAdapter, FakeLlmAdapter, type FakeToolCall, type FakeTurn, type FakeTurnSource } from './fake.js'
+export {
+  createDefaultFakeAdapter,
+  FakeLlmAdapter,
+  type FakeToolCall,
+  type FakeTurn,
+  type FakeTurnSource,
+} from './fake.js'
 export {
   CMAIOT_API_KEY_ENV,
   CMAIOT_BASE_URL,
@@ -15,11 +21,4 @@ export {
   type OpenAiCompatibleConfig,
   type WorkBuddyModel,
 } from './openai-compatible.js'
-export type {
-  LlmAdapter,
-  LlmChatRequest,
-  LlmMessage,
-  LlmStreamEvent,
-  LlmToolSchema,
-  LlmTurnResult,
-} from './types.js'
+export type { LlmAdapter, LlmChatRequest, LlmMessage, LlmStreamEvent, LlmToolSchema, LlmTurnResult } from './types.js'

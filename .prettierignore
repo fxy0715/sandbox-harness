@@ -1,0 +1,12 @@
+node_modules
+dist
+out
+release
+coverage
+build
+test-results
+playwright-report
+pnpm-lock.yaml
+*.md
+tests/e2e/.token
+tests/e2e/.workspace.json
