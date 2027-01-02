@@ -79,8 +79,10 @@ describeMySql('chat server run flow', () => {
         method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
         body: JSON.stringify({ rootPath: workspaceRoot, name }),
       })
-    ).json()) as Array<{ id: string }>
-    const workspaceId = workspaces[0]?.id ?? ''
+    ).json()) as Array<{ id: string; rootPath: string }>
+    // The list is ordered by updated_at, so parallel test files can reorder it;
+    // pick the workspace created above by its root path instead of assuming index 0.
+    const workspaceId = workspaces.find((workspace) => workspace.rootPath === workspaceRoot)?.id ?? ''
     existingWorkspaceId = workspaceId
     const session = (await (
       await app.request('/sessions', {

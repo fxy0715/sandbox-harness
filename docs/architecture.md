@@ -293,7 +293,7 @@ sandbox-harness/
 └── README.md
 ```
 
-MVP 可先放在单包 `src/` 下按模块分目录，边界稳定后再拆 workspace 包。当前 M0、M1、M2 已完成：核心循环、真实模型 SSE 适配器、写工具 / 编辑 / Shell、审批流程与基础日志已落地；桌面端 Electron 壳已在 `src/desktop/` 落地脚手架。模块源码、模块技术文档与状态如下：
+MVP 可先放在单包 `src/` 下按模块分目录，边界稳定后再拆 workspace 包。当前 M0–M3 已完成：核心循环、真实模型 SSE 适配器、写工具 / 编辑 / Shell、审批流程与基础日志、桌面端、MySQL 会话存储、JSONL 中断恢复、本地 HTTP/SSE 服务与 Web UI 均已落地。模块源码、模块技术文档与状态如下：
 
 | 模块 | 源码目录 | 技术文档 | 当前状态 |
 |---|---|---|---|
@@ -303,10 +303,10 @@ MVP 可先放在单包 `src/` 下按模块分目录，边界稳定后再拆 work
 | sandbox（路径边界与子进程执行） | `src/sandbox/` | [sandbox.md](./tech/sandbox.md) | 实现中（M1 路径边界、M2 子进程执行已实现，M5 强隔离待实现） |
 | session（事件存储、恢复与投影） | `src/session/` | [session.md](./tech/session.md) | 实现中（M1 内存 / JSONL 与重放、M2 MySQL 会话与工作区存储、M3 JSONL 中断恢复已实现，SQLite 投影待实现） |
 | chat（传输无关聊天编排与协议） | `src/chat/` | [chat.md](./tech/chat.md) | 已实现（ChatService、审批门控、工具卡片投影、线协议 DTO，桌面端与 HTTP 服务共用） |
-| server（本地 HTTP/SSE 聊天服务） | `src/server/` | [server.md](./tech/server.md) | 已实现（Hono + 随机令牌 + 127.0.0.1，会话/Run/审批 API 与 SSE 推送；Web UI 待实现） |
+| server（本地 HTTP/SSE 聊天服务） | `src/server/` | [server.md](./tech/server.md) | 已实现（Hono + 随机令牌 + 127.0.0.1，会话/Run/审批 API、SSE 推送、React Web UI 与 Playwright E2E） |
 | prompt（上下文组装与压缩） | `src/prompt/` | [prompt.md](./tech/prompt.md) | 实现中（M1 基础组装已实现，M4 预算与压缩待实现） |
-| cli（命令行入口：参数解析、事件渲染、审批交互） | `src/cli/` | [cli.md](./tech/cli.md) | 实现中（M1 最小 CLI、M2 真实模型 / 审批 / 交互已实现，M3 sessions / resume 待实现） |
-| desktop（Electron 壳：主进程、preload、React renderer、IPC 契约） | `src/desktop/` | [desktop.md](./tech/desktop.md) | 实现中（桌面端对话、模型切换、工作区管理与 MySQL 会话记录已落地，更多业务界面与打包待后续） |
+| cli（命令行入口：参数解析、事件渲染、审批交互） | `src/cli/` | [cli.md](./tech/cli.md) | 实现中（`run` 单次/交互与真实模型、审批已实现，`serve` 启动本地服务；`sessions list` / `resume` 待接入） |
+| desktop（Electron 壳：主进程、preload、React renderer、IPC 契约） | `src/desktop/` | [desktop.md](./tech/desktop.md) | 已实现（桌面端对话、模型切换、工作区与对话管理、MySQL 会话记录、打包与自动更新；窗口端到端测试待接入） |
 
 ## 10. 参考资料
 

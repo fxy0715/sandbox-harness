@@ -4,12 +4,16 @@ import { appendStep, type Step } from '../../../chat/answer-steps.js'
 import {
   api, readStoredToken, storeToken, subscribeEvents,
   type ApprovalMode, type DesktopApproval, type DesktopChatMessage,
-  type DesktopChatSession, type DesktopTool, type DesktopWorkspace,
+  type DesktopChatSession, type DesktopWorkspace,
 } from './api.js'
+import { ApprovalDialog } from './components/ApprovalDialog.js'
+import { HistoryMessage, StreamingText } from './components/MessageItem.js'
+import { Sidebar } from './components/Sidebar.js'
+import { TokenGate } from './components/TokenGate.js'
+import { ToolCard } from './components/ToolCard.js'
 
 export function App() {
   const [token, setToken] = useState(readStoredToken())
-  const [tokenDraft, setTokenDraft] = useState('')
   const [workspaces, setWorkspaces] = useState<DesktopWorkspace[]>([])
   const [workspaceId, setWorkspaceId] = useState('')
   const [sessions, setSessions] = useState<DesktopChatSession[]>([])
@@ -20,6 +24,9 @@ export function App() {
   const [approval, setApproval] = useState<DesktopApproval | null>(null)
   const [input, setInput] = useState('')
   const [error, setError] = useState('')
+  // A run may only start once the SSE subscription for its session is live;
+  // otherwise early events (approval, deltas) would be dropped.
+  const [streamReady, setStreamReady] = useState(false)
   const closeStreamRef = useRef<(() => void) | null>(null)
 
   const runIdRef = useRef('')
@@ -37,12 +44,15 @@ export function App() {
   const openSession = useCallback(async (sessionId: string): Promise<void> => {
     closeStreamRef.current?.()
     closeStreamRef.current = null
+    setStreamReady(false)
     setApproval(null)
     setSteps([])
     setRunningId('')
     setActiveId(sessionId)
     setMessages(await api.listMessages(sessionId))
     closeStreamRef.current = subscribeEvents(sessionId, {
+      onReady: () => setStreamReady(true),
+      onError: () => setStreamReady(false),
       onEvent: (event) => {
         if (event.type === 'approval' && event.request && runIdRef.current) {
           setApproval(event.request)
@@ -86,7 +96,7 @@ export function App() {
 
   const sendMessage = async (): Promise<void> => {
     const text = input.trim()
-    if (!text || !activeId || runningId) return
+    if (!text || !activeId || runningId || !streamReady) return
     setInput('')
     setSteps([])
     setError('')
@@ -111,6 +121,7 @@ export function App() {
       await api.deleteSession(id)
       if (activeId === id) {
         closeStreamRef.current?.()
+        setStreamReady(false)
         setActiveId('')
         setMessages([])
         setSteps([])
@@ -130,22 +141,10 @@ export function App() {
 
   if (!token) {
     return (
-      <div className="token-gate" data-testid="token-gate">
-        <h1>sandbox-harness Web</h1>
-        <p>输入 `pnpm serve` 启动时打印的访问令牌。</p>
-        <input
-          data-testid="token-input"
-          value={tokenDraft}
-          onChange={(event) => setTokenDraft(event.target.value)}
-          placeholder="访问令牌"
-        />
-        <button
-          data-testid="token-submit"
-          onClick={() => { storeToken(tokenDraft); setToken(tokenDraft) }}
-          disabled={tokenDraft.trim().length === 0}
-        >连接</button>
-        {error && <p className="error">{error}</p>}
-      </div>
+      <TokenGate
+        error={error}
+        onConnect={(value) => { storeToken(value); setToken(value) }}
+      />
     )
   }
 
@@ -153,44 +152,22 @@ export function App() {
 
   return (
     <div className="layout">
-      <aside className="sidebar" data-testid="sidebar">
-        <div className="sidebar-head">
-          <select
-            data-testid="workspace-select"
-            value={workspaceId}
-            onChange={(event) => {
-              setWorkspaceId(event.target.value)
-              setActiveId('')
-              setMessages([])
-              setSteps([])
-              void refreshSessions(event.target.value)
-            }}
-          >
-            {workspaces.map((workspace) => (
-              <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
-            ))}
-          </select>
-          <button data-testid="new-session" onClick={() => void createSession()} disabled={!workspaceId}>新建会话</button>
-        </div>
-        <ul className="session-list" data-testid="session-list">
-          {sessions.map((session) => (
-            <li
-              key={session.id}
-              className={session.id === activeId ? 'active' : ''}
-              data-testid="session-item"
-            >
-              <button className="session-open" onClick={() => void openSession(session.id)}>
-                {session.pinned ? '📌 ' : ''}{session.title}
-              </button>
-              <button
-                className="session-delete"
-                title="删除会话"
-                onClick={() => void removeSession(session.id)}
-              >✕</button>
-            </li>
-          ))}
-        </ul>
-      </aside>
+      <Sidebar
+        workspaces={workspaces}
+        workspaceId={workspaceId}
+        sessions={sessions}
+        activeId={activeId}
+        onWorkspaceChange={(id) => {
+          setWorkspaceId(id)
+          setActiveId('')
+          setMessages([])
+          setSteps([])
+          void refreshSessions(id)
+        }}
+        onCreateSession={() => void createSession()}
+        onOpenSession={(id) => void openSession(id)}
+        onRemoveSession={(id) => void removeSession(id)}
+      />
 
       <main className="chat">
         <header className="chat-head">
@@ -206,19 +183,7 @@ export function App() {
           {runningId && <div className="running-hint" data-testid="running-hint">运行中…</div>}
         </div>
 
-        {approval && (
-          <div className="approval" data-testid="approval-dialog">
-            <div className="approval-body">
-              <h3>工具审批{approval.notice ? `（${approval.notice}）` : ''}</h3>
-              <p className="approval-tool">{approval.name}</p>
-              <pre className="approval-args">{approval.args}</pre>
-              <div className="approval-actions">
-                <button data-testid="approval-allow" onClick={() => void decide('allow_once')}>允许一次</button>
-                <button data-testid="approval-deny" className="danger" onClick={() => void decide('deny')}>拒绝</button>
-              </div>
-            </div>
-          </div>
-        )}
+        {approval && <ApprovalDialog approval={approval} onDecide={(decision) => void decide(decision)} />}
 
         <footer className="composer">
           <textarea
@@ -232,54 +197,14 @@ export function App() {
                 void sendMessage()
               }
             }}
-            disabled={!activeId || runningId.length > 0}
+            disabled={!activeId || runningId.length > 0 || !streamReady}
           />
           {runningId
             ? <button data-testid="cancel-run" onClick={() => void api.cancelRun(runningId).then(() => setError('')).catch((cause) => setError(String((cause as Error).message)))}>取消</button>
-            : <button data-testid="send" onClick={() => void sendMessage()} disabled={!activeId || input.trim().length === 0}>发送</button>}
+            : <button data-testid="send" onClick={() => void sendMessage()} disabled={!activeId || !streamReady || input.trim().length === 0}>发送</button>}
         </footer>
         {error && <div className="error-banner" data-testid="error-banner">{error}</div>}
       </main>
-    </div>
-  )
-}
-
-function HistoryMessage({ message }: { message: DesktopChatMessage }) {
-  if (message.role === 'tool' && message.tool) return <ToolCard tool={message.tool} />
-  const text = message.content
-    .filter((part) => part.type === 'text')
-    .map((part) => part.text)
-    .join('')
-  if (!text) return null
-  return (
-    <div className={`bubble ${message.role}`} data-testid={`message-${message.role}`}>
-      <div className="bubble-text">{text}</div>
-    </div>
-  )
-}
-
-function StreamingText({ text, thinking }: { text: string; thinking: string }) {
-  if (!text && !thinking) return null
-  return (
-    <div className="bubble assistant streaming" data-testid="streaming-text">
-      {thinking && <div className="thinking">{thinking}</div>}
-      <div className="bubble-text">{text}</div>
-    </div>
-  )
-}
-
-function ToolCard({ tool }: { tool: DesktopTool }) {
-  return (
-    <div className={`tool-card ${tool.state}`} data-testid="tool-card">
-      <div className="tool-head">
-        <span className="tool-name">{tool.name}</span>
-        <span className="tool-state">{tool.state}</span>
-        {tool.autoApproved && <span className="tool-badge">自动审批</span>}
-        {tool.fullAccess && <span className="tool-badge">完全访问</span>}
-      </div>
-      <pre className="tool-args">{tool.args}</pre>
-      {tool.output && <pre className="tool-output">{tool.output}</pre>}
-      {tool.durationMs !== undefined && <span className="tool-duration">{tool.durationMs}ms</span>}
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 
 import { DESKTOP_CHANNELS, type DesktopAppInfo, type DesktopChatEvent, type SessionAction } from '../shared/ipc.js'
 import { createAppInfo } from './app-info.js'
+import { ApprovalGrants } from './approval-grants.js'
 import { ApprovalGate } from '../../chat/tool-progress.js'
 import { ChatService } from '../../chat/service.js'
 
@@ -10,7 +11,7 @@ export function registerIpcHandlers(): void {
   const gates = new Map<Electron.WebContents, ApprovalGate>()
 
   // Only the main process can issue a full-access grant. A renderer flag alone is insufficient.
-  const grants = new WeakMap<Electron.WebContents, { sessionId: string | null; workspaceId: string | undefined; root: string }>()
+  const grants = new ApprovalGrants<Electron.WebContents>()
   const watched = new WeakSet<Electron.WebContents>()
   ipcMain.handle(DESKTOP_CHANNELS.setApprovalMode, async (event, payload: { sessionId?: unknown; mode?: unknown; workspaceId?: unknown }) => {
     const { sender, senderFrame } = event
@@ -20,7 +21,7 @@ export function registerIpcHandlers(): void {
     }
     const sessionId = payload?.sessionId === null ? null : requireString(payload?.sessionId, 'sessionId')
     if (payload.mode === 'ask' || payload.mode === 'assist') {
-      grants.delete(sender)
+      grants.revoke(sender)
       return true
     }
     if (payload.mode !== 'full') throw new Error('未知审批模式')
@@ -42,10 +43,10 @@ export function registerIpcHandlers(): void {
     if (response !== 1 || window.isDestroyed() || senderFrame !== sender.mainFrame) return false
     if (!watched.has(sender)) {
       watched.add(sender)
-      sender.on('did-start-loading', () => grants.delete(sender))
-      sender.on('render-process-gone', () => grants.delete(sender))
+      sender.on('did-start-loading', () => grants.revoke(sender))
+      sender.on('render-process-gone', () => grants.revoke(sender))
     }
-    grants.set(sender, { sessionId, workspaceId, root })
+    grants.issue(sender, { sessionId, workspaceId, root })
     return true
   })
 
@@ -98,7 +99,7 @@ export function registerIpcHandlers(): void {
       }
       const updated = await chatService.editWorkspace(id, requireString(payload.name, 'name'), rootPath)
       pickedDirectories.delete(sender)
-      if (grants.get(sender)?.workspaceId === id) grants.delete(sender)
+      grants.revokeWorkspace(sender, id)
       return updated
     },
   )
@@ -112,9 +113,7 @@ export function registerIpcHandlers(): void {
     }
     const sessionId = requireString(id, 'id')
     await chatService.manageSession(sessionId, action)
-    if ((action.type === 'delete' || action.type === 'archive') && grants.get(sender)?.sessionId === sessionId) {
-      grants.delete(sender)
-    }
+    if (action.type === 'delete' || action.type === 'archive') grants.revokeSession(sender, sessionId)
   })
   ipcMain.handle(DESKTOP_CHANNELS.chatListSessions, (_event, workspaceId: unknown) =>
     chatService.listSessions(
@@ -132,23 +131,17 @@ export function registerIpcHandlers(): void {
           ? { workspaceId: input.workspaceId }
           : {}),
       })
-      if (grant && grants.get(sender) === grant) {
-        grants.delete(sender)
-        if (input?.fullAccess === true && grant.sessionId === null &&
-            grant.workspaceId === session.workspaceId && grant.root === session.workspaceRoot) {
-          grants.set(sender, { ...grant, sessionId: session.id })
-        }
-      }
+      if (grant) grants.bindCreatedSession(sender, grant, session, input?.fullAccess === true)
       return session
     },
   )
   ipcMain.handle(DESKTOP_CHANNELS.chatListMessages, ({ sender }, sessionId: unknown) => {
-    if (grants.get(sender)?.sessionId !== sessionId) grants.delete(sender)
+    grants.revokeUnlessSession(sender, sessionId)
     return chatService.listMessages(requireString(sessionId, 'sessionId'))
   })
   ipcMain.handle(DESKTOP_CHANNELS.chatListModels, () => chatService.listModels())
   ipcMain.handle(DESKTOP_CHANNELS.chatSetModel, ({ sender }, payload: { sessionId?: unknown; model?: unknown }) => {
-    grants.delete(sender)
+    grants.revoke(sender)
     return chatService.setSessionModel(
       requireString(payload?.sessionId, 'sessionId'),
       requireString(payload?.model, 'model'),
@@ -166,8 +159,8 @@ export function registerIpcHandlers(): void {
       const prompt = requireString(payload?.prompt, 'prompt')
       const mode = payload.mode ?? 'ask'
       if (mode !== 'ask' && mode !== 'assist' && mode !== 'full') throw new Error('未知审批模式')
-      if (mode === 'full' && grants.get(sender)?.sessionId !== sessionId) throw new Error('完全访问权限已失效，请重新选择')
-      if (mode !== 'full') grants.delete(sender)
+      if (mode === 'full' && !grants.allowsFull(sender, sessionId)) throw new Error('完全访问权限已失效，请重新选择')
+      if (mode !== 'full') grants.revoke(sender)
       const controller = new AbortController()
       const send = (data: DesktopChatEvent): void => {
         if (!controller.signal.aborted && !sender.isDestroyed()) sender.send(DESKTOP_CHANNELS.chatEvent, data)

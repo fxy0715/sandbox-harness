@@ -48,12 +48,16 @@ export const api = {
 export interface ChatStreamHandlers {
   onEvent: (event: DesktopChatEvent) => void
   onFinished: () => void
+  /** The stream is subscribed and receiving events; safe to start a run. */
+  onReady?: () => void
+  onError?: () => void
 }
 
 /** Subscribes to the server SSE channel for one session; returns a close handle. */
 export function subscribeEvents(sessionId: string, handlers: ChatStreamHandlers): () => void {
   const source = new EventSource(`/events?sessionId=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(readStoredToken())}`)
   let running = ''
+  source.addEventListener('ready', () => handlers.onReady?.())
   source.addEventListener('chat', (raw) => {
     const message = JSON.parse((raw as MessageEvent<string>).data) as { executionId: string; event: DesktopChatEvent }
     if (message.event.type === 'run_finished') {
@@ -66,7 +70,10 @@ export function subscribeEvents(sessionId: string, handlers: ChatStreamHandlers)
     running = message.executionId
     handlers.onEvent(message.event)
   })
-  source.onerror = () => source.close()
+  source.onerror = () => {
+    source.close()
+    handlers.onError?.()
+  }
   return () => source.close()
 }
 

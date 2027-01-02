@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { appendStep, type Step } from '../../../chat/answer-steps.js'
-import { Answer, Transcript } from './components/Answer.js'
 
 import type {
   ApprovalMode,
@@ -12,26 +11,13 @@ import type {
   DesktopWorkspace,
   SessionAction,
 } from '../../shared/ipc.js'
-import { ApprovalSelect } from './components/ApprovalSelect.js'
-import { CreateWorkspaceDialog, SessionActions, WorkspaceActions } from './components/WorkspaceActions.js'
-import { ModelSelect } from './components/ModelSelect.js'
-
-function WorkspaceIcon({ path }: { path: string }) {
-  return (
-    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none"
-      stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      <path d={path} />
-    </svg>
-  )
-}
-
-const folder = 'M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7ZM3 10h18'
+import { ChatPanel } from './components/ChatPanel.js'
+import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog.js'
+import { Sidebar } from './components/Sidebar.js'
 
 function formatError(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
-
-const SUGGESTIONS = ['介绍一下这个工作区', '帮我梳理项目结构', '接下来可以做什么？']
 
 export function App() {
   const [workspacesLoaded, setWorkspacesLoaded] = useState(false)
@@ -187,10 +173,6 @@ export function App() {
   const selectedModel = activeSession?.defaultModel ?? draftModel ?? models.find((model) => model.isDefault)?.id ?? models[0]?.id ?? 'fake'
   const canAssist = selectedModel !== 'fake'
   const activeWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? null
-  const query = workspaceQuery.trim().toLowerCase()
-  const matches = workspaces.filter(({ name, rootPath }) =>
-    name.toLowerCase().includes(query) || rootPath.toLowerCase().includes(query),
-  )
   const chooseWorkspace = (id: string) => {
     setSearching(false)
     setWorkspaceQuery('')
@@ -378,250 +360,64 @@ export function App() {
           }}
         />
       )}
-      <aside className="sidebar">
-        <button
-          className="new-chat"
-          type="button"
-          onClick={startChat}
-          disabled={sending || managing || changingMode || loadingSessions}
-        >
-          <WorkspaceIcon path="M12 5v14M5 12h14" /> 新聊天
-        </button>
-
-        <section
-          className="workspace-panel"
-          aria-label="工作区管理"
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
-            setSearching(false)
-            setWorkspaceQuery('')
-            workspaceTrigger.current?.focus()
-          }}
-        >
-          <div className="workspace-heading">
-            {searching ? (
-              <input autoFocus aria-label="搜索工作区" placeholder="搜索名称或路径"
-                value={workspaceQuery} onChange={(event) => setWorkspaceQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.nativeEvent.isComposing && matches[0]) {
-                    chooseWorkspace(matches[0].id)
-                  }
-                }}
-              />
-            ) : <span>工作区</span>}
-            <button title={searching ? '关闭搜索' : '搜索工作区'} disabled={sending || managing}
-              onClick={() => {
-                setSearching(!searching)
-                setWorkspaceQuery('')
-              }}>
-              <WorkspaceIcon path={searching ? 'M6 6l12 12M18 6 6 18' : 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6'} />
-            </button>
-            <button title="新建工作区" aria-label="新建工作区" disabled={sending || managing}
-              onClick={() => setCreatingWorkspace(true)}>
-              <WorkspaceIcon path="M12 5v14M5 12h14" />
-            </button>
-          </div>
-          <nav className="workspace-options" aria-label="工作区列表"
-            onScroll={(event) => event.currentTarget.querySelector<HTMLElement>(':popover-open')?.hidePopover()}>
-            {matches.map((item) => (
-              <div key={item.id} className="workspace-row">
-                <button className="workspace-entry" title={item.rootPath}
-                  ref={item.id === activeWorkspaceId ? workspaceTrigger : null}
-                  aria-current={item.id === activeWorkspaceId}
-                  disabled={sending || managing}
-                  onClick={() => chooseWorkspace(item.id)}>
-                  <WorkspaceIcon path={folder} />
-                  <span>{item.name}</span>
-                </button>
-                <WorkspaceActions workspace={item} disabled={sending || managing}
-                  onUpdate={updateWorkspaces} />
-              </div>
-            ))}
-            {!matches.length && <p>{query ? '没有匹配的工作区' : '暂无工作区'}</p>}
-          </nav>
-        </section>
-
-        <div className="session-heading">
-          {showArchive ? '已归档' : '对话'} <span>{visibleSessions.length}</span>
-          {archiveCount > 0 && <button type="button" disabled={sending || managing}
-            onClick={() => setShowArchive(!showArchive)}>
-            {showArchive ? '返回对话' : `已归档 (${archiveCount})`}
-          </button>}
-        </div>
-        <nav className="session-list" aria-label={showArchive ? '已归档对话' : '对话列表'}>
-          {visibleSessions.map((session) => (
-            <div key={session.id} className={`session-row${session.id === activeSessionId ? ' active' : ''}`}>
-              <button type="button" title={session.title} className="session-item"
-                onClick={() => setActiveSessionId(session.id)} disabled={sending || managing}>
-                {session.pinned && !showArchive && <span className="pin" aria-label="已置顶">
-                  <WorkspaceIcon path="M9 3h10l-2 2v6l3 4H6l3-4V5ZM13 15v6" />
-                </span>}
-                <span className="session-title">{session.title}</span>
-              </button>
-              <SessionActions session={session} disabled={sending || managing || changingMode}
-                onAction={(action) => manageSession(session.id, action)} />
-            </div>
-          ))}
-        </nav>
-
-        <p className="sidebar-foot">工作区、会话与消息保存在本地 MySQL</p>
-      </aside>
-
-      {!activeWorkspace ? (
-        <main className="chat-panel">
-          {error ? <div className="error-banner" role="alert">{error}</div> : workspacesLoaded ? (
-            <section className="empty-state workspace-empty">
-              <div className="empty-icon">
-                <WorkspaceIcon path="M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7ZM3 10h18" />
-              </div>
-              <h2>添加工作区，开始聊天</h2>
-              <p>选择电脑上的一个文件夹，作为新对话的工作目录。</p>
-              <button type="button" onClick={() => setCreatingWorkspace(true)}>
-                <WorkspaceIcon path="M12 5v14M5 12h14" />添加工作区
-              </button>
-            </section>
-          ) : <p className="empty-state" role="status">正在加载工作区…</p>}
-        </main>
-      ) : (
-      <main className="chat-panel">
-        <header className="chat-header">
-          <div>
-            <p className="eyebrow">SANDBOX HARNESS</p>
-            <h1 title={activeSession?.title}>{activeSession?.title ?? '新聊天'}</h1>
-          </div>
-          {activeWorkspace && (
-            <span className="header-workspace">
-              <span className="header-workspace-dot" aria-hidden="true" />
-              {activeWorkspace.name}
-            </span>
-          )}
-        </header>
-
-        {error && (
-          <div className="error-banner" role="alert">
-            {error}
-          </div>
-        )}
-
-        <section className="messages" ref={transcript} aria-label="对话内容"
-          onScroll={(event) => {
-            const panel = event.currentTarget
-            follow.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 48
-            setShowLatest(!follow.current)
-          }}
-        >
-          {messages.length === 0 && !sending ? (
-            <div className="empty-state">
-              <div className="empty-icon" aria-hidden="true">
-                S
-              </div>
-              <h2>今天想做点什么？</h2>
-              <p>可以直接提问，也可以让我查看工作区。{approvalMode === 'full' ? '当前对话可直接修改文件和执行命令。' : approvalMode === 'assist' ? '低风险操作将自动审批，其他操作由你确认。' : '修改文件或执行命令前会请你确认。'}</p>
-              <div className="suggestion-chips">
-                {SUGGESTIONS.map((suggestion) => (
-                  <button
-                    key={suggestion}
-                    type="button"
-                    className="suggestion-chip"
-                    onClick={() => setInput(suggestion)}
-                    disabled={sending || !activeWorkspaceId}
-                  >
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <Transcript messages={messages} />
-          )}
-          {sending && <Answer live steps={steps} />}
-        </section>
-
-        {showLatest && (
-          <div className="latest-anchor">
-            <button type="button" title="回到最新消息" aria-label="回到最新消息" onClick={scrollToLatest}>
-              <WorkspaceIcon path="M12 4v16m-7-7 7 7 7-7" />
-            </button>
-          </div>
-        )}
-
-        <form
-          className="composer"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void sendMessage()
-          }}
-        >
-          {approval && (
-            <section className="approval-panel" aria-label="工具审批" role="region">
-              <strong>请求执行 {approval.name}</strong>
-              {approval.notice && <div className="review-notice">{approval.notice}</div>}
-              <div>工作区 · {approval.workspace}</div>
-              {approval.name === 'run_shell' && <b>此命令以当前用户权限运行，可能影响工作区外的文件或访问网络。</b>}
-              <pre dir="ltr">{approval.args}</pre>
-              <footer>
-                <span>5 分钟未处理将自动拒绝</span>
-                <button type="button" onClick={() => decide('deny')}>拒绝</button>
-                <button type="button" onClick={() => decide('allow_once')}>允许一次</button>
-              </footer>
-            </section>
-          )}
-          <div className="composer-box" hidden={!!approval}>
-            <textarea
-              ref={composer}
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) {
-                  event.preventDefault()
-                  void sendMessage()
-                }
-              }}
-              placeholder="输入消息，Enter 发送，Shift+Enter 换行"
-              rows={2}
-              disabled={sending || managing}
-            />
-            <div className="composer-toolbar">
-              <ApprovalSelect
-                key={activeSessionId}
-                value={approvalMode}
-                canAssist={canAssist}
-                disabled={sending || managing || changingMode || loadingSessions}
-                onChange={(mode) => void changeApprovalMode(mode)}
-              />
-              <ModelSelect
-                options={modelOptions}
-                value={selectedModel}
-                disabled={sending || managing || changingMode || loadingSessions}
-                onChange={(model) => void changeModel(model)}
-              />
-              <button
-                className="send-button"
-                type="submit"
-                disabled={sending || managing || changingMode || loadingSessions || input.trim().length === 0}
-                aria-label="发送消息"
-                title="发送消息"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  width="18"
-                  height="18"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M12 19V5" />
-                  <path d="m5 12 7-7 7 7" />
-                </svg>
-              </button>
-            </div>
-          </div>
-        </form>
-      </main>
-      )}
+      <Sidebar
+        workspaces={workspaces}
+        activeWorkspaceId={activeWorkspaceId}
+        activeSessionId={activeSessionId}
+        visibleSessions={visibleSessions}
+        archiveCount={archiveCount}
+        showArchive={showArchive}
+        searching={searching}
+        workspaceQuery={workspaceQuery}
+        sending={sending}
+        managing={managing}
+        changingMode={changingMode}
+        loadingSessions={loadingSessions}
+        workspaceTrigger={workspaceTrigger}
+        onStartChat={startChat}
+        onChooseWorkspace={chooseWorkspace}
+        onCreateWorkspace={() => setCreatingWorkspace(true)}
+        onSearchingChange={setSearching}
+        onWorkspaceQueryChange={setWorkspaceQuery}
+        onShowArchiveChange={setShowArchive}
+        onSelectSession={setActiveSessionId}
+        onManageSession={manageSession}
+        onUpdateWorkspaces={updateWorkspaces}
+      />
+      <ChatPanel
+        error={error}
+        workspacesLoaded={workspacesLoaded}
+        activeWorkspace={activeWorkspace}
+        activeWorkspaceId={activeWorkspaceId}
+        activeSession={activeSession}
+        activeSessionId={activeSessionId}
+        messages={messages}
+        sending={sending}
+        managing={managing}
+        changingMode={changingMode}
+        loadingSessions={loadingSessions}
+        steps={steps}
+        approvalMode={approvalMode}
+        approval={approval}
+        showLatest={showLatest}
+        input={input}
+        canAssist={canAssist}
+        selectedModel={selectedModel}
+        modelOptions={modelOptions}
+        transcript={transcript}
+        composer={composer}
+        onInputChange={setInput}
+        onSend={() => { void sendMessage() }}
+        onScrollToLatest={scrollToLatest}
+        onFollowChange={(following) => {
+          follow.current = following
+          setShowLatest(!following)
+        }}
+        onCreateWorkspace={() => setCreatingWorkspace(true)}
+        onChangeApprovalMode={(mode) => { void changeApprovalMode(mode) }}
+        onChangeModel={(model) => { void changeModel(model) }}
+        onDecide={decide}
+      />
     </div>
   )
 }

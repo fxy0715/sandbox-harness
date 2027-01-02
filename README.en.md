@@ -15,7 +15,7 @@
 
 ## Status
 
-The project is in the **M0, M1, and M2 complete, M3 in progress** stage. The requirements and architecture documents are Draft v0.1 and pending review:
+The project is in the **M0–M3 complete** stage. The requirements and architecture documents are Draft v0.1 and pending review:
 
 - Requirements, architecture, module technical docs, and AI navigation are in place
 - The pnpm + TypeScript + Vitest single-package scaffold, documentation checks, and CI configuration are in place
@@ -29,8 +29,8 @@ The project is in the **M0, M1, and M2 complete, M3 in progress** stage. The req
 - New Chat opens a draft. A session is created only when you send the first nonblank message. Check the version in the About menu. Use the … menu to pin, rename, archive or confirm deletion. Restore chats from Archived. Run `pnpm db:init` after upgrading to create the preferences table. Chat history shows titles based on the first 32 characters of the opening question. View or change the model below the composer.
 - The desktop app supports workspace management: select a workspace directly in the sidebar list. Search by name or path in the header. Click + to select a local folder, optionally customize its display name, and create and switch to the workspace. Use the … menu beside any workspace to rename it, change its directory, or remove it. After removing the last workspace, use Add Workspace on the empty screen. Restarting keeps the list empty. Changing directories updates existing chats and resets approvals without moving or deleting local files. Sessions are isolated per workspace and persisted in MySQL
 - The chat UI is polished: dark theme, right-aligned questions, centered Markdown responses, collapsible tool activity, copy actions for answers and code, scroll-aware streaming with a jump-to-latest button, empty-state suggestion chips, and a clearer workspace/session sidebar
-- electron-builder packaging (Windows NSIS / macOS dmg / Linux AppImage) and an electron-updater auto-update skeleton are configured (packaged builds check GitHub Releases on startup)
-- The rest of M3 (JSONL recovery, HTTP/SSE, Web UI) remains in progress
+- electron-builder packaging (Windows NSIS / macOS dmg / Linux AppImage) and a self-built GitHub API auto-updater are configured (packaged builds check the latest release on startup and install silently on quit)
+- The rest of M3 is implemented: JSONL event recovery with interrupted-state marking; a Hono local HTTP/SSE chat server (`pnpm serve`, 127.0.0.1 only with a random bearer token); a React web chat UI (`pnpm build:web` → `dist/web/`) with Playwright end-to-end tests
 - Upcoming work follows the milestones in the [requirements document](./docs/requirements.md), with documentation updated alongside the code
 
 ## Development

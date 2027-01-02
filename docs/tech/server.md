@@ -17,6 +17,8 @@
 - 技术栈：React + Vite（`vite.web.config.ts`，`pnpm build:web` 产出 `dist/web/`，`pnpm dev:web` 提供 5173 端口 dev server 并代理 API）。服务端 `serveStatic` 托管 + SPA fallback；Web UI 未构建时 API 照常可用。
 - 访问令牌存 `localStorage`（`sbh_server_token`），首次访问在令牌门输入 `pnpm serve` 打印的值。
 - 功能：工作区下拉与会话列表（置顶排序、归档隐藏、新建/删除）、消息流（历史投影 + SSE 增量合并）、流式回复、工具卡片、审批弹窗（允许/拒绝）、运行中提示与取消。审批模式固定 `ask`。
+- 组件结构（`src/server/web/src/`）：`App.tsx` 负责状态与 SSE 订阅，`api.ts` 封装 HTTP 请求与 `subscribeEvents`；`components/` 下 `TokenGate`（令牌门）、`Sidebar`（工作区/会话列表）、`ApprovalDialog`（审批弹窗）、`ToolCard`（工具卡片）、`MessageItem`（历史消息与流式气泡）。
+- SSE 就绪门控：`subscribeEvents` 收到服务端 `event: ready` 后才回调 `onReady`；会话切换期间输入框与发送按钮禁用，避免订阅建立前启动 Run 导致 `approval` 等早期事件丢失。
 - fake 模型场景开关：`SANDBOX_HARNESS_FAKE_SCENARIO=write` 让脚本化模型提议一次 `write_file`（触发审批弹窗），供 E2E 与演示使用。
 
 ## 3. 路由（`src/server/app.ts`）

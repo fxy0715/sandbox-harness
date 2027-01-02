@@ -1,6 +1,6 @@
 # 技术设计：desktop
 
-> - 状态：实现中（桌面端对话与 MySQL 会话记录已落地，更多业务界面与打包待后续里程碑）
+> - 状态：已实现（桌面端对话、工作区与对话管理、MySQL 会话记录、打包与自动更新已落地；窗口端到端测试待接入）
 > - 代码位置：`src/desktop/`
 > - 上级文档：[架构设计](../architecture.md) · [需求文档](../requirements.md)
 
@@ -8,7 +8,7 @@
 
 Electron 桌面端壳，是 CLI、Web 之外的第三个入口：负责应用生命周期、窗口管理、IPC 桥接与渲染 UI。业务规则不进入桌面端，桌面端通过 [core.md](./core.md) 的 Application Layer 与 Agent Loop 工作。拆 workspace 后迁入 `apps/desktop/`。
 
-当前已落地：安全默认值的窗口、受限 preload 桥、React 对话界面、`desktop:chat:*` / `desktop:workspace:*` IPC、会话/消息/工作区的本地 MySQL 持久化。界面采用深色主题与响应式布局，助手回复通过 `react-markdown` + `remark-gfm` 渲染 Markdown（标题、列表、表格、代码块），`renderer/src/components/Answer.tsx` 按用户消息组织回复，工具调用与中间文字按顺序显示在执行过程中，完成后有正文时默认折叠。回复支持复制 Markdown 和单独复制代码；流式输出跟随底部，上翻后暂停，可点击箭头返回最新消息。桌面端通过 `src/desktop/main/chat.ts` 实例化 `AgentLoop` 并复用 `src/core/`；只读工具自动执行，写入、编辑与 Shell 默认逐次人工审批。
+当前已落地：安全默认值的窗口、受限 preload 桥、React 对话界面、`desktop:chat:*` / `desktop:workspace:*` IPC、会话/消息/工作区的本地 MySQL 持久化。界面采用深色主题与响应式布局，助手回复通过 `react-markdown` + `remark-gfm` 渲染 Markdown（标题、列表、表格、代码块），`renderer/src/components/Answer.tsx` 按用户消息组织回复，工具调用与中间文字按顺序显示在执行过程中，完成后有正文时默认折叠。回复支持复制 Markdown 和单独复制代码；流式输出跟随底部，上翻后暂停，可点击箭头返回最新消息。桌面端通过 `src/chat/service.ts` 的 `ChatService` 实例化 `AgentLoop` 并复用 `src/core/`；只读工具自动执行，写入、编辑与 Shell 默认逐次人工审批。
 
 ## 2. 进程模型与信任边界
 
@@ -39,8 +39,9 @@ src/desktop/
 ├── main/
 │   ├── index.ts        # app 生命周期、单实例锁、app.enableSandbox()
 │   ├── window.ts       # BrowserWindow 安全配置、导航/弹窗拦截、加载 dev URL 或 renderer 文件
-│   ├── ipc.ts          # ipcMain.handle 注册（app info + chat + workspace 通道、目录选择）
-│   ├── chat.ts         # DesktopChatService：MySQL 存储 + AgentLoop + 流式事件转发
+│   ├── ipc.ts          # ipcMain.handle 注册（app info + chat + workspace 通道、目录选择、审批授权）
+│   ├── approval-grants.ts  # 完全访问授权的纯状态机（按窗口 WeakMap：签发/失效/绑定新会话）
+│   ├── updater.ts      # 自研 GitHub API 自动更新（检查、下载、退出时静默安装）
 │   ├── app-info.ts     # 可单测的应用信息组装
 │   └── navigation.ts   # 可单测的导航白名单判断
 ├── preload/
@@ -49,11 +50,24 @@ src/desktop/
 │   ├── index.html
 │   └── src/
 │       ├── main.tsx    # React 入口
-│       ├── App.tsx     # 对话界面：会话列表、消息流、流式回复与发送框
+│       ├── App.tsx     # 状态与处理器编排（工作区/会话/模型/审批/发送）
 │       ├── env.d.ts    # Window.desktop 类型声明
-│       └── styles.css
+│       ├── styles.css
+│       └── components/
+│           ├── Sidebar.tsx               # 侧栏：工作区列表、会话列表、归档切换
+│           ├── ChatPanel.tsx             # 主面板：消息流、审批面板、输入区
+│           ├── Answer.tsx                # 流式回答与历史转录渲染
+│           ├── ApprovalSelect.tsx        # 审批模式上拉菜单
+│           ├── ModelSelect.tsx           # 模型下拉搜索
+│           ├── WorkspaceActions.tsx      # 工作区行内「…」菜单
+│           ├── WorkspaceDialog.tsx       # 工作区重命名/编辑/删除弹窗
+│           ├── CreateWorkspaceDialog.tsx # 新建工作区弹窗
+│           ├── SessionActions.tsx        # 对话行内「…」菜单与重命名/删除弹窗
+│           ├── icons.tsx                 # 图标组件与文件夹路径常量
+│           ├── useModalDialog.ts         # 原生 <dialog> showModal 封装
+│           └── workspace-path.ts         # 工作区文件夹显示名
 └── shared/
-    └── ipc.ts          # DESKTOP_CHANNELS、DesktopAppInfo、DesktopApi
+    └── ipc.ts          # DESKTOP_CHANNELS、DesktopAppInfo、DesktopApi；聊天 DTO 从 src/chat/protocol.ts re-export
 ```
 
 ## 4. IPC 契约
@@ -71,7 +85,8 @@ src/desktop/
   - `desktop:chat:event`：main → renderer 推送流式事件（`session_title`、`text_delta`、`reasoning_delta`、`tool_update`、`approval`、`run_finished`），由 preload 包装为 `window.desktop.onChatEvent(listener)` 返回取消订阅函数。
   - `desktop:chat:set-approval-mode`：完全访问须通过主进程原生警告框（默认取消），授权仅限当前窗口及会话，其他模式撤销授权。发送消息时校验授权，禁止直接传入 full 提权。
   - `desktop:chat:decide-approval`：仅发起窗口的主框架可以提交当前随机请求 ID 和单次允许或拒绝。每窗口同时运行一个任务，审批五分钟超时默认拒绝，窗口销毁、重载或渲染进程退出时中止任务。
-- `src/desktop/main/tool-progress.ts` 用请求事件 ID 区分每次调用，按运行串行投影等待审批、执行、拒绝、成功和失败。历史按事件序号插入工具卡片，未收到结果的调用不恢复审批。输出预览最多 4096 字符，参数摘要最多 1024 字符，审批单独展示脱敏参数。
+- 完全访问授权的状态机在 `src/desktop/main/approval-grants.ts`（`ApprovalGrants`）：`issue/revoke`、`allowsFull`、`revokeUnlessSession`、`revokeWorkspace`、`revokeSession`、`bindCreatedSession`；`ipc.ts` 负责 Electron 事件接线（`did-start-loading` / `render-process-gone` 撤销）与原生对话框。
+- `src/chat/tool-progress.ts` 用请求事件 ID 区分每次调用，按运行串行投影等待审批、执行、拒绝、成功和失败。历史按事件序号插入工具卡片，未收到结果的调用不恢复审批。输出预览最多 4096 字符，参数摘要最多 1024 字符，审批单独展示脱敏参数。
 - 后续会话、运行、审批通道由 Application Layer 能力派生；命名沿用 `desktop:<domain>:<action>`（或按领域收敛，须先更新本节）。
 - 事件流（模型增量、工具状态、审批请求）采用 main → renderer 的显式订阅 + 取消订阅，只传递事件投影，不暴露 Node 对象或原始 `webContents`。
 - 每个 handler 只接受白名单 channel 和最小必要参数，后续用 Zod 校验入参并校验 sender；不接受任意 channel、路径或可执行命令。
@@ -108,7 +123,7 @@ src/desktop/
 - `pnpm build`：先 `tsc -p tsconfig.build.json` 输出核心 `dist/`，再执行 `electron-vite build` 输出桌面端 `out/`；`tsconfig.build.json` 排除 `src/desktop`，桌面端由 electron-vite 构建。
 - `pnpm typecheck` 覆盖核心、桌面端与 `electron.vite.config.ts`。
 - 若终端设置了 `ELECTRON_RUN_AS_NODE`，请先取消该环境变量，否则 Electron 会以 Node 模式启动而不是打开窗口。
-- 单测：`tests/desktop/` 覆盖 main 的纯函数（`app-info`、`navigation`）、审批和工具事件投影；完整 Electron 窗口与 IPC 端到端测试留待后续接入 Playwright。
+- 单测：`tests/desktop/` 覆盖 main 的纯函数（`app-info`、`navigation`、`approval-grants`）；审批门控与工具事件投影测试在 `tests/chat/`；完整 Electron 窗口与 IPC 端到端测试留待后续接入 Playwright。
 
 ## 7. 演进与待接入
 
@@ -118,8 +133,8 @@ src/desktop/
   - `cmaiot` preset：Base URL `https://onerouter.cmaiot.cn/v1`，API Key 读取 `ONEROUTER_CMAIOT_API_KEY`（或 `SANDBOX_HARNESS_API_KEY`）。
   - 通用 OpenAI-compatible provider：使用 `SANDBOX_HARNESS_API_KEY` / `SANDBOX_HARNESS_BASE_URL`。
   - 输入框底部工具栏提供自定义模型下拉菜单（非原生 `<select>`，带按模型名称实时搜索、浮层选项、选中勾选与 Esc/点击外部关闭；搜索框内按 Enter 选择首个匹配项）与右下角向上箭头发送按钮；切换模型调用 `desktop:chat:set-model`，把所选模型写入当前会话的 `sessions.default_model`，后续消息按该模型创建适配器。
-  - 「新聊天」与空工作区使用本地草稿，首次发送非空消息时才创建会话并应用所选模型。草稿的完全访问授权经原生确认后绑定窗口、工作区和路径，仅在首次创建匹配会话时转移。应用版本由主进程通过顶部 About 菜单展示（macOS 使用系统应用菜单），聊天列表仅显示标题。默认标题由 `main/chat-title.ts` 根据首条用户问题生成，归一化空白后最多取 32 个字符。首条消息落库后通过 `session_title` 更新列表与页头。旧「新对话」同样适用，保留自定义标题，不回写历史。
+  - 「新聊天」与空工作区使用本地草稿，首次发送非空消息时才创建会话并应用所选模型。草稿的完全访问授权经原生确认后绑定窗口、工作区和路径，仅在首次创建匹配会话时转移。应用版本由主进程通过顶部 About 菜单展示（macOS 使用系统应用菜单），聊天列表仅显示标题。默认标题由 `src/chat/chat-title.ts` 根据首条用户问题生成，归一化空白后最多取 32 个字符。首条消息落库后通过 `session_title` 更新列表与页头。旧「新对话」同样适用，保留自定义标题，不回写历史。
   - 工作区管理：侧边栏常驻可滚动的工作区列表，单击切换，悬停查看路径。标题栏可按名称或路径搜索。「＋」打开新建工作区弹窗，支持自定义名称、选择和更换单个本机文件夹，仅在确认创建时保存并切换。每行「…」通过 `WorkspaceActions.tsx` 在按钮旁打开浮层，无需切换当前对话。可重命名、编辑名称与目录或确认删除，编辑弹窗仅显示文件夹名称，悬停查看完整路径。下方「添加文件夹」可选择替换目录，保存后生效。改目录时提示已有对话跟随新目录并重置审批模式；路径会 `realpath` 规范化并校验目录存在/不重复；新会话归属当前工作区，会话列表按工作区筛选；删除工作区会级联删除该工作区的会话/消息/事件记录但不触碰本地文件。允许删除最后一个工作区。无工作区时显示「添加工作区」引导，隐藏输入框，首次启动和重启均不自动创建工作区。
   - Agent Loop 使用 `workspaceWrite` 策略；发送消息使用会话记录的 `workspaceRoot` 作为工具边界。会话与消息通过 `MySqlEventStore` 写入本地 MySQL（见 [session.md](./session.md) 与 ADR 0001）。
-- **待接入**：取消运行、模型/工作区设置界面、与 Web 共享 React 组件；打包留待 M5/M6。
+- **待接入**：Electron 窗口端到端测试；与 Web UI 共享更多 React 组件（目前复用 `src/chat/` 的协议类型与纯逻辑）。
 - **打包**：后续采用 electron-builder 或 Electron Forge 输出安装包（首版优先 Windows）；产物走独立发版流程，不提交到仓库。

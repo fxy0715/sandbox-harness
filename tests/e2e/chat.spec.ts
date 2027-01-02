@@ -48,7 +48,8 @@ test('chat flow: new session, approval dialog, tool result and final answer', as
   await page.getByTestId('approval-allow').click()
 
   // Tool card completes and the final scripted answer lands.
-  await expect(page.getByTestId('tool-card')).toContainText('completed', { timeout: 30_000 })
+  const writeCard = page.getByTestId('tool-card').filter({ hasText: 'write_file' })
+  await expect(writeCard).toContainText('completed', { timeout: 30_000 })
   await expect(page.getByTestId('messages')).toContainText('E2E fake 流程完成', { timeout: 30_000 })
   await expect(page.getByTestId('approval-dialog')).toBeHidden()
 
@@ -60,7 +61,7 @@ test('chat flow: new session, approval dialog, tool result and final answer', as
   await expect(page.getByTestId('workspace-select')).toContainText('E2E 临时工作区')
   await page.getByTestId('session-item').first().click()
   await expect(page.getByTestId('messages')).toContainText('E2E fake 流程完成', { timeout: 30_000 })
-  await expect(page.getByTestId('tool-card').first()).toContainText('notes.txt')
+  await expect(page.getByTestId('tool-card').filter({ hasText: 'write_file' })).toContainText('notes.txt')
 })
 
 test('denied write keeps the workspace clean and shows the denial', async ({ page }) => {
@@ -74,8 +75,8 @@ test('denied write keeps the workspace clean and shows the denial', async ({ pag
   await expect(page.getByTestId('approval-dialog')).toBeVisible({ timeout: 30_000 })
   await page.getByTestId('approval-deny').click()
 
-  await expect(page.getByTestId('tool-card')).toContainText('denied', { timeout: 30_000 })
+  await expect(page.getByTestId('tool-card').filter({ hasText: 'write_file' })).toContainText('denied', { timeout: 30_000 })
   await expect(page.getByTestId('approval-dialog')).toBeHidden()
   // The denial is recorded as a tool result and the run still reaches a final answer.
-  await expect(page.getByTestId('streaming-text')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('messages')).toContainText('E2E fake 流程完成', { timeout: 30_000 })
 })
