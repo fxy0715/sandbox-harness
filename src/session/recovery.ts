@@ -1,11 +1,13 @@
 import type { HarnessEvent, Run, ToolCall } from '../core/types.js'
 import { replayEvents, type ReplayedState } from './replay.js'
 
+/** Options for `recoverSnapshot`; the default timestamp is the last event's createdAt. */
 export interface RecoveryOptions {
   /** Timestamp assigned to recovered runs as endedAt; defaults to the last event time. */
   now?: string
 }
 
+/** Replayed state plus the ids that recovery marked as interrupted. */
 export interface RecoveredSnapshot extends ReplayedState {
   /** Run ids that lacked a terminal event and were marked interrupted. */
   recoveredRunIds: string[]

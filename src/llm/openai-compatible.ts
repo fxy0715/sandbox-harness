@@ -11,6 +11,7 @@ export const DEFAULT_MODEL_TIMEOUT_MS = 120_000
 export const CMAIOT_BASE_URL = 'https://onerouter.cmaiot.cn/v1'
 export const CMAIOT_API_KEY_ENV = 'ONEROUTER_CMAIOT_API_KEY'
 export const CMAIOT_DEFAULT_MODEL = 'Auto'
+/** Models offered by the cmaiot router when that preset is the active provider. */
 export const CMAIOT_MODELS = [
   'Auto',
   'Auto-inner',
@@ -25,6 +26,7 @@ export const CMAIOT_MODELS = [
   'GLM-Model',
 ] as const
 
+/** Entry from the WorkBuddy models.json list; `apiKey` is usually an encrypted object and thus unusable. */
 export interface WorkBuddyModel {
   id: string
   url: string
@@ -32,6 +34,7 @@ export interface WorkBuddyModel {
   useCustomProtocol?: boolean
 }
 
+/** Reads WorkBuddy's model list from `SANDBOX_HARNESS_WORKBUDDY_MODELS_FILE` or `~/.workbuddy/models.json`. */
 export function loadWorkBuddyModels(env: NodeJS.ProcessEnv = process.env): WorkBuddyModel[] {
   const file = env['SANDBOX_HARNESS_WORKBUDDY_MODELS_FILE']?.trim() || join(homedir(), '.workbuddy', 'models.json')
 
@@ -67,6 +70,7 @@ export function loadWorkBuddyModels(env: NodeJS.ProcessEnv = process.env): WorkB
   })
 }
 
+/** Resolved connection settings for one provider. */
 export interface OpenAiCompatibleConfig {
   apiKey: string
   baseUrl: string
@@ -74,6 +78,13 @@ export interface OpenAiCompatibleConfig {
   fetchImpl?: typeof fetch
 }
 
+/**
+ * Resolves provider settings from the environment:
+ * `SANDBOX_HARNESS_PROVIDER=workbuddy|wb` reads the WorkBuddy model list;
+ * `cmaiot` (or the default when a cmaiot key/base URL is present) uses the
+ * cmaiot router; anything else is a generic OpenAI-compatible endpoint.
+ * Throws MODEL_CONFIG_ERROR when no API key can be resolved.
+ */
 export function loadOpenAiCompatibleConfig(
   env: NodeJS.ProcessEnv = process.env,
   model?: string,
@@ -139,6 +150,11 @@ export function loadOpenAiCompatibleConfig(
   }
 }
 
+/**
+ * Model used when the caller does not pick one explicitly:
+ * `SANDBOX_HARNESS_MODEL` first, then WorkBuddy's Auto / first entry, then
+ * cmaiot's Auto when it is the configured provider, else `fake` (no network).
+ */
 export function resolveDefaultModel(env: NodeJS.ProcessEnv = process.env): string {
   const explicit = env['SANDBOX_HARNESS_MODEL']?.trim()
   if (explicit) return explicit
@@ -163,6 +179,10 @@ export function resolveDefaultModel(env: NodeJS.ProcessEnv = process.env): strin
   return cmaiotConfigured ? CMAIOT_DEFAULT_MODEL : 'fake'
 }
 
+/**
+ * Model ids offered in pickers: the explicit `SANDBOX_HARNESS_MODEL` first
+ * (when set), then provider-specific entries, and always `fake`.
+ */
 export function listAvailableModels(env: NodeJS.ProcessEnv = process.env): string[] {
   const provider = env['SANDBOX_HARNESS_PROVIDER']?.trim().toLowerCase()
   const explicit = env['SANDBOX_HARNESS_MODEL']?.trim()
@@ -188,6 +208,7 @@ export function listAvailableModels(env: NodeJS.ProcessEnv = process.env): strin
   return [...new Set([...models, 'fake'].filter((model) => model.length > 0))]
 }
 
+/** Convenience factory: resolves config from `env` and wraps it in an adapter. */
 export function createOpenAiCompatibleAdapterFromEnv(
   env: NodeJS.ProcessEnv = process.env,
   model?: string,
@@ -195,9 +216,20 @@ export function createOpenAiCompatibleAdapterFromEnv(
   return new OpenAiCompatibleAdapter(loadOpenAiCompatibleConfig(env, model))
 }
 
+/**
+ * OpenAI Chat Completions streaming adapter (SSE). Accumulates `content`,
+ * `reasoning` and tool-call fragments (`id`/`name`/`arguments`) into one
+ * `LlmTurnResult`, emits `LlmStreamEvent`s as chunks arrive, and maps stream
+ * error frames to `HarnessError`. Response bodies are never logged.
+ */
 export class OpenAiCompatibleAdapter implements LlmAdapter {
   constructor(private readonly config: OpenAiCompatibleConfig) {}
 
+  /**
+   * Runs one streamed completion. Provider errors, timeouts, invalid SSE
+   * frames, unparsable tool arguments and empty completions all surface as
+   * `HarnessError`; an aborted `request.signal` rejects with the abort error.
+   */
   async streamChat(request: LlmChatRequest, onEvent: (event: LlmStreamEvent) => void): Promise<LlmTurnResult> {
     const fetchImpl = this.config.fetchImpl ?? globalThis.fetch
     const timeoutMs = this.config.timeoutMs ?? DEFAULT_MODEL_TIMEOUT_MS
@@ -269,6 +301,8 @@ export class OpenAiCompatibleAdapter implements LlmAdapter {
     let finishReason: FinishReason | undefined
     let usage: TokenUsage | undefined
 
+    // Providers split tool calls across chunks and key fragments by `index`
+    // (some emit a single call without an index, hence the default 0).
     const processLine = (rawLine: string): boolean => {
       const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
       if (!line.startsWith('data:')) return false
@@ -340,6 +374,7 @@ export class OpenAiCompatibleAdapter implements LlmAdapter {
         }
       }
 
+      // `finish_reason` and usage often arrive on different chunks; keep the last seen.
       const rawFinish = choice?.['finish_reason']
       if (typeof rawFinish === 'string') {
         finishReason = mapFinishReason(rawFinish, toolCalls.size > 0)
@@ -361,6 +396,8 @@ export class OpenAiCompatibleAdapter implements LlmAdapter {
 
     let doneSignal = false
     try {
+      // SSE frames can be split across network chunks: buffer until '\n' and
+      // flush any unterminated trailing frame at EOF (some proxies omit it).
       while (!doneSignal) {
         const { value, done } = await reader.read()
         if (done) break
@@ -393,6 +430,8 @@ export class OpenAiCompatibleAdapter implements LlmAdapter {
       reader.releaseLock()
     }
 
+    // Tool calls are emitted in index order; a missing id falls back to a
+    // deterministic `call_<index>` so approval/tool events keep a stable key.
     const calls: ToolCall[] = [...toolCalls.entries()]
       .sort(([left], [right]) => left - right)
       .map(([index, entry]) => {
@@ -412,6 +451,8 @@ export class OpenAiCompatibleAdapter implements LlmAdapter {
         }
       })
 
+    // An empty completion is a provider failure; treat it as an error instead of
+    // recording a silent empty assistant turn.
     if (content.length === 0 && calls.length === 0) {
       throw new HarnessError('MODEL_EMPTY_OUTPUT', 'Model returned no content or tool calls')
     }

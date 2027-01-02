@@ -135,6 +135,7 @@ function ProcessStep({ step }: { step: Step }) {
   )
 }
 
+/** Renders the live streaming answer (steps in arrival order) while a run is in progress. */
 export function Answer({ steps, live = false }: { steps: Step[]; live?: boolean }) {
   const last = steps.at(-1)
   const answer = last && 'text' in last ? last : undefined
@@ -169,6 +170,7 @@ export function Answer({ steps, live = false }: { steps: Step[]; live?: boolean 
   )
 }
 
+/** Renders persisted assistant turns (collapsible tool activity + Markdown). */
 export const Transcript = memo(function Transcript({ messages }: { messages: DesktopChatMessage[] }) {
   const turns: { id: string; question: string; steps: Step[] }[] = []
   for (const message of messages) {

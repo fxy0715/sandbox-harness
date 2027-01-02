@@ -6,6 +6,13 @@ import { ApprovalGrants } from './approval-grants.js'
 import { ApprovalGate } from '../../chat/tool-progress.js'
 import { ChatService } from '../../chat/service.js'
 
+/**
+ * Registers every desktop:* IPC handler. Mutating or event-subscribing requests
+ * are accepted only from the window's main frame; a per-window ApprovalGate
+ * blocks concurrent runs; full-access grants come from ApprovalGrants and can
+ * only be issued after the native confirmation dialog. Handlers are thin
+ * adapters over ChatService, where the business rules live.
+ */
 export function registerIpcHandlers(): void {
   const chatService = new ChatService()
   const gates = new Map<Electron.WebContents, ApprovalGate>()

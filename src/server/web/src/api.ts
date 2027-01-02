@@ -10,16 +10,20 @@ import type {
 
 const TOKEN_KEY = 'sbh_server_token'
 
+/** Token kept in localStorage after the user passes the token gate. */
 export function readStoredToken(): string {
   return localStorage.getItem(TOKEN_KEY) ?? ''
 }
 
+/** Stores a trimmed token so it can be attached to later REST and SSE requests. */
 export function storeToken(token: string): void {
   localStorage.setItem(TOKEN_KEY, token.trim())
 }
 
+/** Decision body accepted by `/runs/:id/approvals`. */
 export type ApprovalDecision = 'allow_once' | 'deny'
 
+/** fetch wrapper: adds the stored bearer token and turns `{ error }` JSON responses into Error(message). */
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
@@ -32,6 +36,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T
 }
 
+/** REST endpoints used by the web client; every call attaches the stored bearer token. */
 export const api = {
   listWorkspaces: (): Promise<DesktopWorkspace[]> => request('/workspaces'),
   listSessions: (workspaceId: string): Promise<DesktopChatSession[]> =>
@@ -48,6 +53,7 @@ export const api = {
   cancelRun: (executionId: string): Promise<void> => request(`/runs/${executionId}/cancel`, { method: 'POST' }),
 }
 
+/** Callbacks wired to the SSE subscription in `subscribeEvents`. */
 export interface ChatStreamHandlers {
   onEvent: (event: DesktopChatEvent) => void
   onFinished: () => void
@@ -56,11 +62,19 @@ export interface ChatStreamHandlers {
   onError?: () => void
 }
 
-/** Subscribes to the server SSE channel for one session; returns a close handle. */
+/**
+ * Subscribes to the server SSE channel for one session; returns a close handle.
+ * Protocol: the server first sends `ready` (the subscription is live), then
+ * `chat` frames carrying `{ executionId, event }`. `run_finished` calls
+ * `onFinished` only for the execution currently producing frames. The stream
+ * is closed on error (no auto-reconnect) and `onError` lets the UI re-gate
+ * sending.
+ */
 export function subscribeEvents(sessionId: string, handlers: ChatStreamHandlers): () => void {
   const source = new EventSource(
     `/events?sessionId=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(readStoredToken())}`,
   )
+  // Last execution id seen on a chat frame; used to ignore stale run_finished events.
   let running = ''
   source.addEventListener('ready', () => handlers.onReady?.())
   source.addEventListener('chat', (raw) => {

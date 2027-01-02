@@ -4,6 +4,12 @@ import { join } from 'node:path'
 import type { EventStore, NewHarnessEvent } from '../core/ports.js'
 import type { HarnessEvent } from '../core/types.js'
 
+/**
+ * Append-only JSONL store: one `<dataDir>/<sessionId>.jsonl` file per session.
+ * Appends for the same session are serialized through a promise chain; each
+ * append re-reads the file to allocate the next `seq` (single-process design).
+ * A missing file reads as an empty log.
+ */
 export class JsonlEventStore implements EventStore {
   private readonly queues = new Map<string, Promise<unknown>>()
 

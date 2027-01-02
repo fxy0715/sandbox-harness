@@ -18,6 +18,13 @@ import { Sidebar } from './components/Sidebar.js'
 import { TokenGate } from './components/TokenGate.js'
 import { ToolCard } from './components/ToolCard.js'
 
+/**
+ * Web chat client: token gate, workspace/session sidebar, transcript with
+ * streamed steps and the approval dialog. Metadata and history are loaded via
+ * REST; a per-session SSE subscription pushes streaming events. Sending is
+ * blocked until the subscription's `ready` frame arrives (see `streamReady`)
+ * so approval/delta events of a new run can never be missed.
+ */
 export function App() {
   const [token, setToken] = useState(readStoredToken())
   const [workspaces, setWorkspaces] = useState<DesktopWorkspace[]>([])

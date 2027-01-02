@@ -4,6 +4,7 @@ import { createPool, type Pool, type RowDataPacket } from 'mysql2/promise'
 import type { EventStore, NewHarnessEvent } from '../core/ports.js'
 import type { HarnessEvent, Message, MessagePart, Session, Workspace } from '../core/types.js'
 
+/** Connection settings, normally resolved from `SANDBOX_HARNESS_MYSQL_*`. */
 export interface MySqlConfig {
   host: string
   port: number
@@ -12,11 +13,17 @@ export interface MySqlConfig {
   database: string
 }
 
+/** Persisted `messages` row: the core Message fields plus its session and event seq. */
 export interface StoredMessage extends Message {
   sessionId: string
   seq: number
 }
 
+/**
+ * Reads MySQL connection settings from the environment. Defaults to
+ * `127.0.0.1:3306`, user `root`, database `sandbox_harness`; rejects a database
+ * name that is not a plain identifier and a non-numeric port.
+ */
 export function loadMySqlConfig(env: NodeJS.ProcessEnv = process.env): MySqlConfig {
   const database = env['SANDBOX_HARNESS_MYSQL_DATABASE'] ?? 'sandbox_harness'
   if (!/^[A-Za-z0-9_]+$/.test(database)) {
@@ -38,6 +45,15 @@ export function loadMySqlConfig(env: NodeJS.ProcessEnv = process.env): MySqlConf
   }
 }
 
+/**
+ * EventStore backed by MySQL plus workspace/session/message projections.
+ *
+ * `append` keeps `events`, `sessions` and `messages` consistent inside one
+ * transaction; the last event of a session is locked (`FOR UPDATE`) while the
+ * next `seq` is allocated, so concurrent appends to the same session serialize
+ * on that row and `(session_id, seq)` stays unique. Reads are ordered by `seq`,
+ * matching what JSONL replay produces.
+ */
 export class MySqlEventStore implements EventStore {
   private readonly pool: Pool
 
@@ -54,6 +70,12 @@ export class MySqlEventStore implements EventStore {
     })
   }
 
+  /**
+   * Appends one event and updates projections atomically:
+   * - `session.created` upserts the session row,
+   * - `message.appended` inserts into `messages`,
+   * - every event advances `sessions.updated_at`.
+   */
   async append(event: NewHarnessEvent): Promise<HarnessEvent> {
     const connection = await this.pool.getConnection()
 
@@ -134,6 +156,7 @@ export class MySqlEventStore implements EventStore {
     }
   }
 
+  /** Reads a session's events in seq order; `toolsOnly` keeps just tool/approval events for tool cards. */
   async read(sessionId: string, toolsOnly = false): Promise<HarnessEvent[]> {
     const [rows] = await this.pool.query<RowDataPacket[]>(
       `SELECT id, session_id, run_id, seq, schema_version, type, payload, created_at
@@ -187,6 +210,11 @@ export class MySqlEventStore implements EventStore {
     return mapSessionRow(row)
   }
 
+  /**
+   * First user-message text per session (up to 512 chars), used for title
+   * generation. Reads `JSON_EXTRACT(content, '$[0].text')`, so it assumes the
+   * persisted content is a MessagePart array whose first element is text.
+   */
   async firstUserPrompts(sessionIds: string[]): Promise<Map<string, string>> {
     if (!sessionIds.length) return new Map()
     const [rows] = await this.pool.query<RowDataPacket[]>(
@@ -223,6 +251,7 @@ export class MySqlEventStore implements EventStore {
     await this.pool.end()
   }
 
+  /** Sessions joined with preferences for the chat list (newest first, pinned ordering is client-side). */
   async listChatSessions(workspaceId?: string) {
     const [rows] = await this.pool.query<RowDataPacket[]>(
       `SELECT s.*, p.custom_title, p.pinned, p.archived
@@ -239,6 +268,7 @@ export class MySqlEventStore implements EventStore {
     }))
   }
 
+  /** Upserts one preference column; `field` is limited to the three literal names by its type. */
   async setSessionPreference(
     sessionId: string,
     field: 'custom_title' | 'pinned' | 'archived',
@@ -312,6 +342,11 @@ export class MySqlEventStore implements EventStore {
     await this.pool.query('UPDATE workspaces SET name = ?, updated_at = ? WHERE id = ?', [name, new Date(), id])
   }
 
+  /**
+   * Transactional rename / directory move: locks the target row, rejects a
+   * collision with another workspace on the same root path, and updates
+   * `sessions.workspace_root` for the workspace's existing sessions.
+   */
   async updateWorkspace(id: string, name: string, rootPath: string): Promise<void> {
     const connection = await this.pool.getConnection()
     try {
@@ -338,6 +373,11 @@ export class MySqlEventStore implements EventStore {
     }
   }
 
+  /**
+   * Transactional delete: removes the workspace's sessions (and cascaded
+   * events/messages via foreign keys) plus legacy sessions without a
+   * workspace_id that share the root path. Local files are never touched.
+   */
   async deleteWorkspace(id: string): Promise<void> {
     const connection = await this.pool.getConnection()
     try {

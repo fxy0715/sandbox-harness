@@ -15,11 +15,17 @@ import type { DesktopApproval, DesktopChatMessage, DesktopTool } from './protoco
 const APPROVAL_TIMEOUT = 5 * 60_000
 const MAX_PREVIEW = 4096
 
+/**
+ * One pending approval at a time per run. Publishes the redacted request to the
+ * transport (null dismisses it), auto-denies after five minutes, and resolves
+ * the loop's approval handler with allow_once or deny.
+ */
 export class ApprovalGate {
   private pending?: { id: string; resolve: (decision: ApprovalDecision) => void }
 
   constructor(private readonly publish: (request: DesktopApproval | null) => void) {}
 
+  /** Shows the approval prompt and waits for decide()/deny() (or the timeout). */
   async ask(workspace: string, request: ApprovalRequest): Promise<ApprovalDecision> {
     if (this.pending) throw new Error('已有待审批的调用')
     const id = randomUUID()
@@ -46,6 +52,7 @@ export class ApprovalGate {
     }
   }
 
+  /** Accepts a decision only for the currently pending request id. */
   decide(id: unknown, decision: unknown): void {
     if (!this.pending || this.pending.id !== id || (decision !== 'allow_once' && decision !== 'deny')) {
       throw new Error('审批已失效或参数无效')
@@ -54,6 +61,7 @@ export class ApprovalGate {
     delete this.pending
   }
 
+  /** Denies the pending request (used on timeout and abort). */
   deny(): void {
     if (this.pending) this.decide(this.pending.id, 'deny')
   }
@@ -108,6 +116,11 @@ export class ToolProjection {
   }
 }
 
+/**
+ * Rebuilds tool cards from persisted tool/approval events for the transcript.
+ * Calls that never reached a terminal state are shown as `interrupted` rather
+ * than being re-opened for approval.
+ */
 export function toolHistory(events: HarnessEvent[]): DesktopChatMessage[] {
   const projection = new ToolProjection()
   const messages: DesktopChatMessage[] = []

@@ -9,6 +9,7 @@ interface ModelSelectProps {
   onChange: (model: string) => void
 }
 
+/** Searchable popover model picker used by the composer toolbar. */
 export function ModelSelect({ options, value, disabled = false, onChange }: ModelSelectProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')

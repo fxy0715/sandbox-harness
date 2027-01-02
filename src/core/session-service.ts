@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { EventStore } from './ports.js'
 import type { Session } from './types.js'
 
+/** Input for creating a session; `workspaceRoot` is stored as-is and bounds tools. */
 export interface CreateSessionInput {
   workspaceRoot: string
   workspaceId?: string
@@ -11,11 +12,13 @@ export interface CreateSessionInput {
   id?: string
 }
 
+/** Injectable clock/id source for deterministic tests. */
 export interface SessionServiceOptions {
   idFactory?: () => string
   now?: () => string
 }
 
+/** Application-layer helper that creates a session and emits `session.created`. */
 export class SessionService {
   private readonly idFactory: () => string
   private readonly now: () => string
@@ -28,6 +31,7 @@ export class SessionService {
     this.now = options.now ?? (() => new Date().toISOString())
   }
 
+  /** Creates the session record and appends its `session.created` event; returns the snapshot. */
   async create(input: CreateSessionInput): Promise<Session> {
     const timestamp = this.now()
     const session: Session = {

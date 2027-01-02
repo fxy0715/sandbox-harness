@@ -1,5 +1,6 @@
 import type { LlmMessage } from '../llm/types.js'
 
+/** Fallback system prompt used when the caller does not supply one. */
 export const DEFAULT_SYSTEM_PROMPT = [
   'You are sandbox-harness, a local-first coding assistant.',
   'Use the available read-only tools to inspect the workspace before answering.',
@@ -12,6 +13,7 @@ export interface PromptInput {
   history?: LlmMessage[]
 }
 
+/** Prepends the system message and replays history before the new user prompt. */
 export function buildInitialMessages(input: PromptInput): LlmMessage[] {
   const system: LlmMessage = {
     role: 'system',

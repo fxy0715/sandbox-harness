@@ -31,10 +31,18 @@ import type {
   DesktopWorkspace,
 } from './protocol.js'
 
+/** Overrides the process environment (used by tests and desktop/HTTP adapters). */
 export interface ChatServiceOptions {
   env?: NodeJS.ProcessEnv
 }
 
+/**
+ * Transport-neutral chat orchestration shared by Electron IPC and the HTTP/SSE
+ * server: workspace/session management on MySQL, model selection, and running
+ * one prompt through AgentLoop while projecting harness events into
+ * `DesktopChatEvent`s. Methods throw `Error`s whose messages are user-facing
+ * (Chinese); adapters only translate them into responses.
+ */
 export class ChatService {
   private readonly env: NodeJS.ProcessEnv
   private readonly store: MySqlEventStore
@@ -53,6 +61,7 @@ export class ChatService {
     return workspaces.map(toDesktopWorkspace)
   }
 
+  /** Normalizes the path with realpath, rejects duplicates and returns the refreshed workspace list. */
   async addWorkspace(rootPath: string, displayName?: string): Promise<DesktopWorkspace[]> {
     const normalized = await normalizeWorkspacePath(rootPath)
     const existing = await this.store.findWorkspaceByRoot(normalized)
@@ -67,6 +76,7 @@ export class ChatService {
     return this.listWorkspaces()
   }
 
+  /** Renames the workspace; when `rootPath` changes the directory is moved for existing sessions (files untouched). */
   async editWorkspace(id: string, name: string, rootPath?: string): Promise<DesktopWorkspace[]> {
     const value = name.trim()
     if (!value) throw new Error('工作区名称不能为空')
@@ -83,12 +93,14 @@ export class ChatService {
     return this.listWorkspaces()
   }
 
+  /** Deletes the workspace and its sessions/events/messages; local files are never deleted. */
   async deleteWorkspace(id: string): Promise<DesktopWorkspace[]> {
     if (!(await this.store.getWorkspace(id))) throw new Error('工作区不存在')
     await this.store.deleteWorkspace(id)
     return this.listWorkspaces()
   }
 
+  /** Chat list for a workspace: custom title or a title derived from the first prompt, with pin/archive flags. */
   async listSessions(workspaceId?: string): Promise<DesktopChatSession[]> {
     const sessions = await this.store.listChatSessions(workspaceId)
     const prompts = await this.store.firstUserPrompts(
@@ -105,6 +117,7 @@ export class ChatService {
     })
   }
 
+  /** Applies rename/pin/unpin/archive/restore/delete to the session_preferences table (or deletes the session). */
   async manageSession(id: string, action: SessionAction): Promise<void> {
     switch (action?.type) {
       case 'rename': {
@@ -125,6 +138,7 @@ export class ChatService {
     }
   }
 
+  /** Creates a session in the given workspace (or the first one) after validating the requested model. */
   async createSession(input?: { title?: string; workspaceId?: string; model?: string }): Promise<DesktopChatSession> {
     const title = input?.title?.trim()
     let workspace: { id: string; rootPath: string } | null
@@ -150,6 +164,7 @@ export class ChatService {
     return toDesktopSession(session)
   }
 
+  /** Merges persisted messages with tool cards rebuilt from the event log, ordered by `seq`. */
   async listMessages(sessionId: string): Promise<DesktopChatMessage[]> {
     const messages = await this.store.listMessages(sessionId)
     const tools = toolHistory(await this.store.read(sessionId, true))
@@ -184,6 +199,13 @@ export class ChatService {
     return session
   }
 
+  /**
+   * Runs one prompt: builds the AgentLoop for the session's model/workspace
+   * (policy `workspaceWrite`, approval mode per chat), forwards streaming events
+   * through `onEvent`, and resolves with the refreshed transcript once the run
+   * completes. Non-completed runs (failed/cancelled) throw an Error carrying
+   * the error code; the events are already persisted either way.
+   */
   async sendMessage(
     sessionId: string,
     prompt: string,
@@ -265,6 +287,7 @@ export class ChatService {
     return this.listMessages(sessionId)
   }
 
+  /** Closes the MySQL pool; called on app quit / server shutdown. */
   async close(): Promise<void> {
     await this.store.close()
   }
@@ -282,6 +305,7 @@ export class ChatService {
     return resolveDefaultModel(this.env)
   }
 
+  /** Stored user/assistant text messages become LLM history; tool messages are excluded. */
   private async buildHistory(sessionId: string): Promise<LlmMessage[]> {
     const stored = await this.store.listMessages(sessionId)
     const history: LlmMessage[] = []

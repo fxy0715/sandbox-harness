@@ -94,6 +94,8 @@ export async function runCommand(args: string[]): Promise<void> {
   let streamedText = false
 
   const renderEvent = (event: HarnessEvent): void => {
+    // stdout carries only assistant text so output can be piped; tool status,
+    // thinking and approval prompts go to stderr.
     if (event.type === 'model.delta') {
       const delta = event.payload as LlmStreamEvent
       if (delta.type === 'text_delta' && delta.text) {
@@ -126,6 +128,7 @@ export async function runCommand(args: string[]): Promise<void> {
       `\n[approval] ${request.toolName}: ${request.reason}\n  ${request.toolDescription}\n  arguments: ${request.argsSummary}\n`,
     )
     const answer = await input.ask('Allow once? (y/N) ')
+    // EOF (Ctrl+C closed readline) denies so an aborted run can unwind.
     if (answer === null) return 'deny'
     return /^(y|yes)$/i.test(answer.trim()) ? 'allow_once' : 'deny'
   }
@@ -167,9 +170,11 @@ export async function runCommand(args: string[]): Promise<void> {
       const finalText = extractText(result.finalMessage)
       if (finalText) console.log(finalText)
     }
+    // Drop the leading system message; each loop.run() re-adds it via buildInitialMessages.
     history = result.conversation.slice(1)
 
     if (result.run.status !== 'completed') {
+      // Non-completed runs produce a non-zero exit code; cancellation stops an interactive session.
       console.error(
         `Run ${result.run.status}: ${result.error?.code ?? 'UNKNOWN'} ${result.error?.message ?? ''}`.trim(),
       )

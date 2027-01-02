@@ -48,6 +48,7 @@ export interface ChatPanelProps {
   onDecide: (decision: 'allow_once' | 'deny') => void
 }
 
+/** Main pane: header, transcript/streamed answer, approval panel and the composer toolbar. */
 export function ChatPanel(props: ChatPanelProps) {
   const {
     error,

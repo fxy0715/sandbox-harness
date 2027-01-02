@@ -1,5 +1,6 @@
 import type { DesktopTool } from '../api.js'
 
+/** Tool card: name, state badge, argument summary, output preview and duration. */
 export function ToolCard({ tool }: { tool: DesktopTool }) {
   return (
     <div className={`tool-card ${tool.state}`} data-testid="tool-card">

@@ -11,6 +11,7 @@ interface Props {
   onClose: () => void
 }
 
+/** Modal for adding a workspace: picks a folder, lets the user name it, then calls addWorkspace. */
 export function CreateWorkspaceDialog({ onCreated, onClose }: Props) {
   const dialog = useModalDialog()
   const [name, setName] = useState<string | null>(null)

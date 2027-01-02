@@ -1,6 +1,7 @@
 import { lstat, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 
+/** Error raised when a path escapes the workspace or is malformed; `code` is stable for tests/UI. */
 export class PathAccessError extends Error {
   readonly code: string
 
@@ -11,11 +12,18 @@ export class PathAccessError extends Error {
   }
 }
 
+/** True when `target` is `root` itself or lies beneath it (lexical check on normalized paths). */
 export function isPathInside(root: string, target: string): boolean {
   const rel = relative(root, target)
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
 }
 
+/**
+ * Resolves a read path against the real workspace root: rejects null bytes and
+ * Windows device/UNC prefixes, requires the resolved path (through symlinks)
+ * to stay inside the root, and returns the canonical path (or the lexical
+ * candidate when the target does not exist yet).
+ */
 export async function resolveWorkspacePath(workspaceRoot: string, inputPath: string): Promise<string> {
   const rootReal = await realpath(workspaceRoot)
   const candidate = buildCandidate(rootReal, inputPath)
@@ -35,6 +43,11 @@ export async function resolveWorkspacePath(workspaceRoot: string, inputPath: str
   return targetReal
 }
 
+/**
+ * Resolves a write target: rejects escapes through symlinked ancestors by
+ * canonicalizing the nearest existing ancestor (parents may legitimately not
+ * exist), and returns the lexical candidate inside the real root.
+ */
 export async function resolveWorkspaceWritePath(workspaceRoot: string, inputPath: string): Promise<string> {
   const rootReal = await realpath(workspaceRoot)
   const candidate = buildCandidate(rootReal, inputPath)

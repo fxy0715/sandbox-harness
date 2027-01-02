@@ -19,6 +19,7 @@ interface Props {
   onClose: () => void
 }
 
+/** Rename / edit-directory / delete confirmation dialog for an existing workspace. */
 export function WorkspaceDialog({ workspace, action, onUpdate, onClose }: Props) {
   const dialog = useModalDialog()
   const [name, setName] = useState(workspace.name)

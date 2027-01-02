@@ -1,5 +1,6 @@
 import type { Interface } from 'node:readline'
 
+/** Serialized line prompt: each `ask` resolves with the next input line, or null on EOF/close. */
 export interface LineQueue {
   ask(promptText: string): Promise<string | null>
 }

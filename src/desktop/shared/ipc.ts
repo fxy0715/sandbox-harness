@@ -22,6 +22,7 @@ export const DESKTOP_CHANNELS = {
   workspaceDelete: 'desktop:workspace:delete',
 } as const
 
+/** Global name under which preload exposes the API (`window.desktop`). */
 export const DESKTOP_API_KEY = 'desktop' as const
 
 import type {
@@ -47,6 +48,7 @@ export type {
   SessionAction,
 } from '../../chat/protocol.js'
 
+/** App/runtime versions shown in the About panel. */
 export interface DesktopAppInfo {
   name: string
   version: string
@@ -56,6 +58,11 @@ export interface DesktopAppInfo {
   nodeVersion: string
 }
 
+/**
+ * Whitelisted API exposed by preload to the renderer. Every method maps to one
+ * fixed IPC channel; chat events arrive through `onChatEvent` (unsubscribe by
+ * calling the returned function).
+ */
 export interface DesktopApi {
   setApprovalMode(sessionId: string | null, mode: ApprovalMode, workspaceId?: string): Promise<boolean>
   getAppInfo(): Promise<DesktopAppInfo>

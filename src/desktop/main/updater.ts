@@ -115,6 +115,11 @@ async function downloadAsset(asset: GithubAsset, token: string | null, destinati
   }
 }
 
+/**
+ * Self-built GitHub API updater (electron-updater's atom feed cannot read
+ * private repos): on packaged launches it checks /releases/latest, downloads a
+ * newer installer to the temp dir and spawns it silently on before-quit.
+ */
 export function setupAutoUpdater(): void {
   if (initialized || !app.isPackaged) return
   initialized = true

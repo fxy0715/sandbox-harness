@@ -4,6 +4,9 @@ import { registerIpcHandlers } from './ipc.js'
 import { setupAutoUpdater } from './updater.js'
 import { createMainWindow } from './window.js'
 
+// App lifecycle: enable the sandbox, enforce a single instance (a second
+// launch focuses the existing window), then register IPC, open the window and
+// start the auto-updater once Electron is ready.
 app.enableSandbox()
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock()

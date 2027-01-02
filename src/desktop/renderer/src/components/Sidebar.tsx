@@ -30,6 +30,7 @@ export interface SidebarProps {
   onUpdateWorkspaces: (updated: DesktopWorkspace[]) => void
 }
 
+/** Left rail: new-chat button, workspace list with search/actions, and session list with archive toggle. */
 export function Sidebar(props: SidebarProps) {
   const {
     workspaces,

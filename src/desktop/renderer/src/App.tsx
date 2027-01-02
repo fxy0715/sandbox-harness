@@ -19,6 +19,12 @@ function formatError(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/**
+ * Desktop chat state container: loads models/workspaces/sessions, keeps the
+ * active transcript, streaming steps, approval prompt and approval mode, and
+ * routes main-process chat events into those states. Layout lives in Sidebar
+ * and ChatPanel; this component owns the state and the IPC calls.
+ */
 export function App() {
   const [workspacesLoaded, setWorkspacesLoaded] = useState(false)
   const [workspaces, setWorkspaces] = useState<DesktopWorkspace[]>([])

@@ -6,6 +6,7 @@ import { resolveWorkspacePath } from '../../sandbox/index.js'
 import type { ToolDefinition } from '../types.js'
 
 const IGNORED_DIRECTORIES = new Set(['.git', 'node_modules', 'dist', 'out', 'coverage'])
+/** Output cap keeps tool results bounded; reaching it appends a truncation note. */
 const MAX_MATCHES = 500
 
 const inputSchema = z.object({
@@ -38,6 +39,7 @@ export const grepTool: ToolDefinition<z.infer<typeof inputSchema>> = {
 
     outer: for (const file of files) {
       const text = await readFile(file, 'utf8').catch(() => null)
+      // Skip unreadable files and binaries (NUL byte) rather than failing the whole search.
       if (text === null || text.includes('\0')) continue
 
       const lines = text.split(/\r?\n/)

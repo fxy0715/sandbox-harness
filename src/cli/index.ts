@@ -7,6 +7,7 @@ import { USAGE } from './usage.js'
 
 export { USAGE }
 
+/** Dispatches `serve` / `run`; a leading `--` (inserted by `pnpm dev -- ...`) is ignored. */
 async function main(): Promise<void> {
   const rawArgs = process.argv.slice(2)
   const args = rawArgs[0] === '--' ? rawArgs.slice(1) : rawArgs
@@ -30,6 +31,7 @@ async function main(): Promise<void> {
   process.exitCode = 1
 }
 
+/** Guard so importing this module (tests, programmatic use) never triggers main(). */
 const isDirectRun = process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1])
 
 if (isDirectRun) {

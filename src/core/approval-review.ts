@@ -68,6 +68,13 @@ async function locallySafe(root: string, call: ToolCall): Promise<boolean> {
   )
 }
 
+/**
+ * Assist-mode risk review for one tool call. Returns `restricted` without an
+ * LLM call when the arguments look like secrets or exceed the size bound;
+ * otherwise asks the model for a literal LOW/ASK verdict and then applies the
+ * local allowlist (`locallySafe`). Any timeout, adapter error or unexpected
+ * verdict yields a non-`low` result so uncertain calls always reach the user.
+ */
 export async function reviewToolCall(
   llm: LlmAdapter,
   model: string,

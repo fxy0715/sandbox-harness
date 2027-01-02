@@ -9,12 +9,18 @@ export interface ApprovalGrant {
   root: string
 }
 
+/** The session a created workspace grant may be carried over to. */
 export interface GrantSession {
   id: string
   workspaceId: string
   workspaceRoot: string
 }
 
+/**
+ * Pure full-access grant store keyed by renderer (`WeakMap`). The IPC adapter
+ * revokes on navigation/crash and calls the lifecycle helpers below; issuing a
+ * grant always requires a native confirmation in ipc.ts.
+ */
 export class ApprovalGrants<TKey extends object = object> {
   private readonly grants = new WeakMap<TKey, ApprovalGrant>()
 

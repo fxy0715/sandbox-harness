@@ -6,6 +6,10 @@ import type { ToolDefinition, ToolOutput } from '../types.js'
 
 const DEFAULT_TIMEOUT_MS = 30_000
 const MAX_CAPTURE_CHARS = 100_000
+/**
+ * Only allowlisted, non-secret variables are inherited by the shell so child
+ * processes (and the model reading their output) never see API keys/tokens.
+ */
 const ENV_ALLOWLIST = new Set([
   'PATH',
   'PATHEXT',
@@ -52,6 +56,8 @@ export const runShellTool: ToolDefinition<z.infer<typeof inputSchema>> = {
         env: buildChildEnv(process.env),
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
+        // POSIX children get their own process group so killProcessTree can
+        // signal the whole group; Windows uses `taskkill /T` instead.
         detached: process.platform !== 'win32',
       })
 
@@ -126,6 +132,7 @@ export const runShellTool: ToolDefinition<z.infer<typeof inputSchema>> = {
   },
 }
 
+/** Copies only allowlisted environment variables (never API keys/tokens) for the shell child. */
 export function buildChildEnv(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {}
   for (const [key, value] of Object.entries(source)) {
@@ -146,6 +153,7 @@ function shellCommand(command: string): { file: string; args: string[] } {
   return { file: '/bin/sh', args: ['-c', command] }
 }
 
+/** Kills the shell and its descendants; on Windows `taskkill /T` walks the tree. */
 function killProcessTree(pid: number | undefined): void {
   if (!pid) return
 

@@ -10,6 +10,10 @@ import type {
   ToolStartedPayload,
 } from '../core/types.js'
 
+/**
+ * Projection rebuilt from an event log. `run`/`toolCall` statuses reflect only
+ * what the events say; detecting in-flight runs at restart is `recoverSnapshot`'s job.
+ */
 export interface ReplayedState {
   session: Session | null
   runs: Run[]
@@ -18,6 +22,12 @@ export interface ReplayedState {
   lastSeq: number
 }
 
+/**
+ * Deterministically folds events (sorted by seq) into session, run, message and
+ * tool-call projections. Pure: it never appends events and tolerates unknown
+ * event types. Approval resolutions set a call to approved/denied; tool.completed
+ * does not override a denied call.
+ */
 export function replayEvents(events: HarnessEvent[]): ReplayedState {
   let session: Session | null = null
   const runs = new Map<string, Run>()

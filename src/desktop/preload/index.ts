@@ -2,6 +2,10 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 import { DESKTOP_API_KEY, DESKTOP_CHANNELS, type DesktopApi, type DesktopAppInfo } from '../shared/ipc.js'
 
+// The renderer only ever sees this whitelist: typed methods calling fixed
+// channels. Raw ipcRenderer, Node APIs and Electron event objects never cross
+// the contextBridge; onChatEvent strips the IpcRendererEvent and returns an
+// unsubscribe function.
 const desktopApi: DesktopApi = {
   getAppInfo: (): Promise<DesktopAppInfo> => ipcRenderer.invoke(DESKTOP_CHANNELS.getAppInfo),
   listWorkspaces: () => ipcRenderer.invoke(DESKTOP_CHANNELS.workspaceList),

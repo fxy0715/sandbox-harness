@@ -15,6 +15,7 @@ import { runShellTool } from './builtin/run-shell.js'
 import { writeFileTool } from './builtin/write-file.js'
 import { ToolRegistry } from './registry.js'
 
+/** Registers the built-in tool set: read_file, glob, grep, write_file, edit_file and run_shell. */
 export function createBuiltInToolRegistry(): ToolRegistry {
   const registry = new ToolRegistry()
   registry.register(readFileTool)

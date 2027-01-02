@@ -11,6 +11,7 @@ interface Props {
   onRemoveSession: (id: string) => void
 }
 
+/** Web sidebar: workspace selector, new-session button and session list with delete actions. */
 export function Sidebar(props: Props) {
   const { workspaces, workspaceId, sessions, activeId } = props
 

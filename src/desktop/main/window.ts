@@ -7,6 +7,11 @@ import { isAllowedNavigation } from './navigation.js'
 const currentDir = fileURLToPath(new URL('.', import.meta.url))
 const rendererHtml = join(currentDir, '../renderer/index.html')
 
+/**
+ * Creates the hardened main window (contextIsolation + sandbox, no Node in the
+ * renderer), denies popups and off-allowlist navigations/webviews, and loads
+ * the Vite dev URL (ELECTRON_RENDERER_URL) or the built renderer HTML.
+ */
 export function createMainWindow(): BrowserWindow {
   const rendererUrl = process.env['ELECTRON_RENDERER_URL']
   const allowedUrl = rendererUrl ?? pathToFileURL(rendererHtml).href

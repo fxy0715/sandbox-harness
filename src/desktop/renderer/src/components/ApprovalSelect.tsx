@@ -47,6 +47,7 @@ function Icon({ path }: { path: string }) {
   )
 }
 
+/** Popover selector for the chat's approval mode (`ask` / `assist` / `full`). */
 export function ApprovalSelect({ value, disabled, canAssist, onChange }: Props) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)

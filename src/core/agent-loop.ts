@@ -32,6 +32,7 @@ import type {
   ToolStartedPayload,
 } from './types.js'
 
+/** Prompt shown to the approval handler for one tool call; `review` is set in assist mode. */
 export interface ApprovalRequest {
   review?: ApprovalReview
   runId: string
@@ -42,11 +43,17 @@ export interface ApprovalRequest {
   reason: string
 }
 
+/** Resolves an approval prompt to allow-once or deny; must respect `signal`. */
 export type ApprovalHandler = (
   request: ApprovalRequest,
   signal?: AbortSignal,
 ) => Promise<ApprovalDecision> | ApprovalDecision
 
+/**
+ * Wiring for one loop. Omitted fields default to `maxTurns` 20,
+ * `policy: 'workspaceWrite'`, `approvalMode: 'ask'` and no approval handler
+ * (which means ask-level calls are denied).
+ */
 export interface AgentLoopOptions {
   llm: LlmAdapter
   tools: ToolRegistry
@@ -62,6 +69,7 @@ export interface AgentLoopOptions {
   now?: () => string
 }
 
+/** Input for one run; `history` seeds the conversation before the new prompt. */
 export interface AgentRunInput {
   session: Session
   prompt: string
@@ -70,6 +78,7 @@ export interface AgentRunInput {
   history?: LlmMessage[]
 }
 
+/** Outcome of one run: the terminal Run projection plus conversation state for the next run. */
 export interface AgentRunResult {
   run: Run
   finalMessage?: Message
@@ -78,6 +87,13 @@ export interface AgentRunResult {
   conversation: LlmMessage[]
 }
 
+/**
+ * Drives one prompt to a terminal state: ask the model, execute any tool
+ * calls it requests (subject to policy and approval), feed results back, and
+ * repeat until a turn has no tool calls, the signal aborts, an error occurs, or
+ * `maxTurns` is exceeded. Every state change is an append-only EventStore
+ * event, so runs are replayable from the log alone.
+ */
 export class AgentLoop {
   private readonly maxTurns: number
   private readonly policy: PermissionPolicy
@@ -115,6 +131,8 @@ export class AgentLoop {
       return stored
     }
 
+    // Once the user denies one call, assist-mode auto-approval is disabled for the
+    // rest of this run so the model cannot re-earn trust by retrying variations.
     let approvalDenied = false
     let totalUsage: TokenUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 }
     let conversation: LlmMessage[] = []
@@ -230,6 +248,8 @@ export class AgentLoop {
           }
         }
 
+        // Tool calls run in the order the model requested them; each one is fully
+        // recorded (requested → approval → started → completed) before the next.
         for (const call of toolCalls) {
           throwIfAborted(signal)
           await append('tool.requested', call)
@@ -261,6 +281,8 @@ export class AgentLoop {
 
             if (decision.type === 'ask') {
               const argsSummary = summarizeValue(call.arguments)
+              // `full` skips prompts because the adapter already verified a grant the
+              // main process issued; `assist` consults the model review but never after a denial.
               const fullAccess = this.options.approvalMode === 'full'
               const assisted =
                 this.options.approvalMode === 'assist' && !approvalDenied && !!this.options.approvalHandler
@@ -347,6 +369,8 @@ export class AgentLoop {
             }
           }
 
+          // Cancellation can arrive while waiting for approval; re-check so an
+          // aborted run never executes the tool or emits tool.started.
           throwIfAborted(signal)
           const toolStarted: ToolStartedPayload = { callId: call.id, startedAt: this.now() }
           await append('tool.started', toolStarted)
@@ -381,6 +405,7 @@ export class AgentLoop {
         }
       }
 
+      // Exhausting maxTurns is a failed run, never a silent completion.
       const maxTurnsError: RunErrorInfo = {
         code: 'MAX_TURNS_EXCEEDED',
         message: `Exceeded maximum turns (${this.maxTurns})`,
@@ -396,6 +421,8 @@ export class AgentLoop {
         conversation: [...conversation],
       }
     } catch (error) {
+      // Cancellation is a normal terminal state; every other error becomes a
+      // run.failed event with sanitized error info instead of propagating.
       if (signal?.aborted || isAbortError(error) || (error instanceof HarnessError && error.code === 'RUN_CANCELLED')) {
         return await this.cancel(run, 'Aborted by signal', append, totalUsage, conversation)
       }
@@ -413,6 +440,11 @@ export class AgentLoop {
     }
   }
 
+  /**
+   * Completes a tool call in three projections: the tool.completed event, a
+   * persisted tool message (referencing the call by id), and the in-memory
+   * conversation fed to the next model turn.
+   */
   private async recordToolResult(
     call: ToolCall,
     runId: string,
@@ -452,6 +484,7 @@ export class AgentLoop {
     })
   }
 
+  /** Emits run.cancelled and returns the terminal result for an aborted run. */
   private async cancel(
     run: Run,
     reason: string,

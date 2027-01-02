@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { PathAccessError, resolveWorkspacePath } from '../../sandbox/index.js'
 import type { ToolDefinition } from '../types.js'
 
+/** Pruned from workspace walks to keep results small and deterministic. */
 const IGNORED_DIRECTORIES = new Set(['.git', 'node_modules', 'dist', 'out', 'coverage'])
 
 const inputSchema = z.object({
@@ -37,6 +38,7 @@ export const globTool: ToolDefinition<z.infer<typeof inputSchema>> = {
   },
 }
 
+/** Translates a workspace-relative glob (`*`, `**`, `?`) into an anchored RegExp over `/`-separated paths. */
 function globToRegExp(pattern: string): RegExp {
   let regex = '^'
 

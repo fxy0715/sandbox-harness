@@ -1,6 +1,7 @@
 import type { EventStore, NewHarnessEvent } from '../core/ports.js'
 import type { HarnessEvent } from '../core/types.js'
 
+/** In-memory EventStore used by unit tests and the CLI. */
 export class MemoryEventStore implements EventStore {
   private readonly sessions = new Map<string, HarnessEvent[]>()
 

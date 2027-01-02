@@ -1,5 +1,6 @@
 import type { RunErrorInfo } from './types.js'
 
+/** Error with a machine-readable `code` and whether a retry could succeed. */
 export class HarnessError extends Error {
   readonly code: string
   readonly retryable: boolean
@@ -12,6 +13,7 @@ export class HarnessError extends Error {
   }
 }
 
+/** True for DOMException/AbortSignal-style aborts and errors carrying `ABORT_ERR`. */
 export function isAbortError(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false
 
@@ -21,6 +23,7 @@ export function isAbortError(error: unknown): boolean {
   return name === 'AbortError' || code === 'ABORT_ERR'
 }
 
+/** Normalizes unknown thrown values into the serializable shape stored in `run.failed`. */
 export function toRunErrorInfo(error: unknown): RunErrorInfo {
   if (error instanceof HarnessError) {
     return { code: error.code, message: error.message, retryable: error.retryable }

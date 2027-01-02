@@ -41,6 +41,12 @@ async function readJsonObject(context: { req: { json(): Promise<unknown> } }): P
   }
 }
 
+/**
+ * Builds the Hono app: bearer-token guarded JSON API, per-session SSE fan-out
+ * and an in-memory registry of running executions. HTTP is only an adapter —
+ * all business rules live in ChatService; errors thrown there become
+ * `{ error }` JSON (404 for "not found"-style messages, 400 otherwise).
+ */
 export function createChatServer(options: ChatServerOptions): ChatServerApp {
   const { chatService, token } = options
   const app = new Hono()
@@ -49,6 +55,8 @@ export function createChatServer(options: ChatServerOptions): ChatServerApp {
   const streams = new Set<SSEStreamingApi>()
 
   const authorized = (request: Request, queryToken: string | undefined): boolean => {
+    // The token may arrive as an Authorization header (API clients) or as
+    // `?token=` because EventSource cannot set headers. Compare in constant time.
     const header = request.headers.get('authorization') ?? ''
     const provided = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : queryToken
     if (typeof provided !== 'string' || provided.length !== token.length) return false
@@ -71,6 +79,9 @@ export function createChatServer(options: ChatServerOptions): ChatServerApp {
     const sessionId = context.req.query('sessionId')?.trim() ?? ''
     if (!sessionId) return context.json({ error: 'sessionId is required' }, 400)
     return streamSSE(context, async (stream) => {
+      // One subscriber per open SSE connection; events are filtered by
+      // sessionId and wrapped with the executionId that produced them so a
+      // client can ignore frames from an older run.
       streams.add(stream)
       const subscriber: Subscriber = (message) => {
         void stream.writeSSE({ event: 'chat', data: JSON.stringify(message) })
@@ -100,6 +111,8 @@ export function createChatServer(options: ChatServerOptions): ChatServerApp {
   })
 
   app.onError((error, context) => {
+    // ChatService uses user-facing messages ("工作区不存在" etc.) to signal
+    // not-found cases; everything else is treated as a bad request.
     const status = /不存在|not found|not exist/i.test(error.message) ? 404 : 400
     return context.json({ error: error.message }, status as 400 | 404)
   })
@@ -183,6 +196,8 @@ export function createChatServer(options: ChatServerOptions): ChatServerApp {
     executions.set(executionId, { sessionId, controller, gate })
 
     const finish = (status: string, errorCode?: string): void => {
+      // Always remove the execution and emit exactly one terminal event;
+      // running the loop continues in the background after the 202 response.
       executions.delete(executionId)
       broadcast(sessionId, {
         executionId,
@@ -215,6 +230,7 @@ export function createChatServer(options: ChatServerOptions): ChatServerApp {
   app.post('/runs/:id/cancel', (context) => {
     const execution = executions.get(context.req.param('id'))
     if (!execution) return context.json({ error: '运行不存在或已结束' }, 404)
+    // Abort the loop and deny any pending approval so it unblocks immediately.
     execution.controller.abort()
     execution.gate.deny()
     return context.json({ ok: true })
@@ -224,6 +240,7 @@ export function createChatServer(options: ChatServerOptions): ChatServerApp {
     const execution = executions.get(context.req.param('id'))
     if (!execution) return context.json({ error: '审批已失效' }, 404)
     const body = await readJsonObject(context)
+    // The gate only accepts the currently pending request id; stale/unknown ids throw.
     execution.gate.decide(body.id, body.decision)
     return context.json({ ok: true })
   })

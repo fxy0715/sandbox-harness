@@ -9,6 +9,7 @@ interface Props {
   onUpdate: (updated: DesktopWorkspace[]) => void
 }
 
+/** Per-workspace overflow menu (rename / edit directory / delete) opening the matching dialog. */
 export function WorkspaceActions({ workspace, disabled, onUpdate }: Props) {
   const menu = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)

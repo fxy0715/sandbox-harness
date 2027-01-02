@@ -8,6 +8,7 @@ interface Props {
   onAction: (action: SessionAction) => Promise<boolean>
 }
 
+/** Per-session overflow menu (pin/unpin, rename, archive/restore, delete) with its confirmation dialog. */
 export function SessionActions({ session, disabled, onAction }: Props) {
   const id = 'session-actions-' + session.id
   const menu = useRef<HTMLDivElement>(null)

@@ -21,6 +21,8 @@ export const editFileTool: ToolDefinition<z.infer<typeof inputSchema>> = {
   async execute(input, context) {
     const target = await resolveWorkspacePath(context.workspaceRoot, input.path)
     const text = await readFile(target, 'utf8')
+    // Exact-text replacement: no match is an error, and an ambiguous match
+    // requires replaceAll so a partial edit is never applied by accident.
     const occurrences = text.split(input.oldText).length - 1
 
     if (occurrences === 0) {
